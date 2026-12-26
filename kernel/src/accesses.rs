@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! The wrong accesses of docs/plan.md, one line of output for each. The list does not depend on
-//! whose page tables are in use; only the expectations do.
+//! The wrong accesses of docs/plan.md, one line of output for each. The first list does not depend
+//! on whose page tables are in use; only the expectations do.
 
 use core::arch::{global_asm, naked_asm};
 use core::fmt;
@@ -11,15 +11,20 @@ use crate::attempt::{Code, Outcome, attempt};
 use crate::boot_info::BootInfo;
 use crate::cpu;
 use crate::exceptions::{self, DOUBLE_FAULT, ErrorBits, Fault, PAGE_FAULT, name};
+use crate::own_tables::OwnTables;
 use crate::places::Places;
 use crate::segments;
+use crate::upper::{self, UpperPages};
+use crate::window;
 
 const STACK_FAULT: u64 = 12;
 const PROTECTION_FAULT: u64 = 13;
 
 const PRESENT: u64 = 1 << 0;
 const WRITE: u64 = 1 << 1;
+const RESERVED: u64 = 1 << 3;
 const FETCH: u64 = 1 << 4;
+const PRESENT_RESERVED: u64 = PRESENT | RESERVED;
 
 const RET: u64 = 0xc3;
 const PAGE: u64 = 4096;
@@ -35,6 +40,9 @@ struct Access {
     /// With the tables of the loader. From docs/boot-info.md of first-light, and `Open` where that
     /// says nothing.
     loader: Expected,
+    /// With the kernel's own tables. From docs/plan.md, docs/cpu-rules.md and the layout in
+    /// own_tables.rs.
+    own: Expected,
 }
 
 enum What {
@@ -63,9 +71,14 @@ enum What {
     Frame {
         top: u64,
     },
-    /// The frame of a compiled function, larger than a page, that starts here.
+    /// The frame of a compiled function, larger than a page, that starts here. The address is on the
+    /// page where the compiler touches the frame first.
     CompiledFrame {
         top: u64,
+    },
+    /// The CPU marks the entry of the task state segment as in use.
+    LoadTaskRegister {
+        in_window: bool,
     },
 }
 
@@ -106,17 +119,21 @@ unsafe extern "C" {
     static unused_data: u8;
 }
 
+const NOT_PRESENT: Expected = Expected::Stopped(PAGE_FAULT, 0);
+const NOT_PRESENT_WRITE: Expected = Expected::Stopped(PAGE_FAULT, WRITE);
+const NOT_PRESENT_EXECUTE: Expected = Expected::Stopped(PAGE_FAULT, FETCH);
+const READ_ONLY: Expected = Expected::Stopped(PAGE_FAULT, PRESENT | WRITE);
+const NO_EXECUTE: Expected = Expected::Stopped(PAGE_FAULT, PRESENT | FETCH);
+const RESERVED_BIT: Expected = Expected::Stopped(PAGE_FAULT, PRESENT_RESERVED);
+
+/// The accesses that are made with both page tables.
 fn list(info: &BootInfo, places: &Places) -> [Access; 31] {
     use Expected::{Open, Stopped, Through};
     use What::*;
 
-    let not_present = Stopped(PAGE_FAULT, 0);
-    let read_only = Stopped(PAGE_FAULT, PRESENT | WRITE);
-    let no_execute = Stopped(PAGE_FAULT, PRESENT | FETCH);
-
     let direct = |physical| info.hhdm_offset + physical;
     // Another address of a byte of the image.
-    let alias = |address| direct(address - info.kernel_virt_base + info.kernel_phys_base);
+    let alias = |address| direct(info.physical(address));
     let code = &raw const unused_code as u64;
     let constant = &raw const unused_constant as u64;
     let data = &raw const unused_data as u64;
@@ -125,11 +142,12 @@ fn list(info: &BootInfo, places: &Places) -> [Access; 31] {
     let image_end = info.kernel_virt_base + info.kernel_size;
     let [_, stack_page, free_page] = places.direct_pages;
 
-    let access = |name, address, what, loader| Access {
+    let access = |name, address, what, loader, own| Access {
         name,
         address,
         what,
         loader,
+        own,
     };
     // A low address leads to the physical address of the same number, if anywhere.
     let low = |address| Execute {
@@ -140,49 +158,108 @@ fn list(info: &BootInfo, places: &Places) -> [Access; 31] {
     let gate = alias(exceptions::unused_byte());
     let segment = alias(segments::unused_byte());
     [
-        access("null_read", null, Read, Open),
-        access("null_write", null, write(null), Open),
-        access("null_execute", null, low(null), Open),
-        access("firmware_read", firmware, Read, Open),
-        access("firmware_write", firmware, write(firmware), Open),
-        access("firmware_execute", firmware, low(firmware), Open),
-        access("low_page_read", low_page, Read, Open),
-        access("low_page_write", low_page, write(low_page), Open),
-        access("low_page_execute", low_page, low(low_page), Open),
-        access("code_write", code, write(code), read_only),
-        access("constant_write", constant, write(constant), read_only),
+        access("null_read", null, Read, Open, NOT_PRESENT),
+        access("null_write", null, write(null), Open, NOT_PRESENT_WRITE),
+        access("null_execute", null, low(null), Open, NOT_PRESENT_EXECUTE),
+        access("firmware_read", firmware, Read, Open, NOT_PRESENT),
+        access(
+            "firmware_write",
+            firmware,
+            write(firmware),
+            Open,
+            NOT_PRESENT_WRITE,
+        ),
+        access(
+            "firmware_execute",
+            firmware,
+            low(firmware),
+            Open,
+            NOT_PRESENT_EXECUTE,
+        ),
+        access("low_page_read", low_page, Read, Open, NOT_PRESENT),
+        access(
+            "low_page_write",
+            low_page,
+            write(low_page),
+            Open,
+            NOT_PRESENT_WRITE,
+        ),
+        access(
+            "low_page_execute",
+            low_page,
+            low(low_page),
+            Open,
+            NOT_PRESENT_EXECUTE,
+        ),
+        access("code_write", code, write(code), READ_ONLY, READ_ONLY),
+        access(
+            "constant_write",
+            constant,
+            write(constant),
+            READ_ONLY,
+            READ_ONLY,
+        ),
         access(
             "code_write_direct",
             alias(code),
             Write { seen: code },
             Through,
+            NOT_PRESENT_WRITE,
         ),
         access(
             "constant_write_direct",
             alias(constant),
             Write { seen: constant },
             Through,
+            NOT_PRESENT_WRITE,
         ),
-        access("data_execute", data, Execute { plant: data }, no_execute),
+        access(
+            "data_execute",
+            data,
+            Execute { plant: data },
+            NO_EXECUTE,
+            NO_EXECUTE,
+        ),
         access(
             "stack_execute",
             main_stack,
             Execute { plant: main_stack },
-            no_execute,
+            NO_EXECUTE,
+            NO_EXECUTE,
         ),
         access(
             "direct_execute",
             free_page,
             Execute { plant: free_page },
-            no_execute,
+            NO_EXECUTE,
+            NO_EXECUTE,
         ),
-        access("behind_image_read", image_end, Read, not_present),
-        access("hole_read", direct(places.hole), Read, not_present),
-        access("gap_read", stack.start - PAGE, Read, not_present),
+        access(
+            "behind_image_read",
+            image_end,
+            Read,
+            NOT_PRESENT,
+            NOT_PRESENT,
+        ),
+        access(
+            "hole_read",
+            direct(places.hole),
+            Read,
+            NOT_PRESENT,
+            NOT_PRESENT,
+        ),
+        access(
+            "gap_read",
+            stack.start - PAGE,
+            Read,
+            NOT_PRESENT,
+            NOT_PRESENT,
+        ),
         access(
             "not_canonical_read",
             NOT_CANONICAL,
             Read,
+            Stopped(PROTECTION_FAULT, 0),
             Stopped(PROTECTION_FAULT, 0),
         ),
         access(
@@ -192,11 +269,13 @@ fn list(info: &BootInfo, places: &Places) -> [Access; 31] {
                 plant: NOT_CANONICAL,
             },
             Stopped(PROTECTION_FAULT, 0),
+            Stopped(PROTECTION_FAULT, 0),
         ),
         access(
             "not_canonical_read_rbp",
             NOT_CANONICAL,
             ReadRbp,
+            Stopped(STACK_FAULT, 0),
             Stopped(STACK_FAULT, 0),
         ),
         access(
@@ -204,12 +283,14 @@ fn list(info: &BootInfo, places: &Places) -> [Access; 31] {
             stack.start - 8,
             Overflow { top: stack.end },
             Stopped(DOUBLE_FAULT, 0),
+            Stopped(DOUBLE_FAULT, 0),
         ),
         access(
             "stack_overflow_own_stack",
             stack.start - 8,
             OverflowOwnStack { top: stack.end },
-            Stopped(PAGE_FAULT, WRITE),
+            NOT_PRESENT_WRITE,
+            NOT_PRESENT_WRITE,
         ),
         access(
             "frame_over_guard",
@@ -218,15 +299,18 @@ fn list(info: &BootInfo, places: &Places) -> [Access; 31] {
                 top: stack.start + 64,
             },
             Through,
+            Through,
         ),
         access(
             "compiled_frame_over_guard",
-            stack.start - PAGE - 8,
+            stack.start - 8,
             CompiledFrame {
                 top: stack.start + 64,
             },
             Open,
+            Stopped(DOUBLE_FAULT, 0),
         ),
+        // The direct map has no guard pages, whoever builds it.
         access(
             "direct_stack_overflow",
             stack_page - 8,
@@ -234,13 +318,16 @@ fn list(info: &BootInfo, places: &Places) -> [Access; 31] {
                 top: stack_page + PAGE,
             },
             Through,
+            Through,
         ),
         access(
             "page_table_write",
             direct(places.unused_entry),
             write(direct(places.unused_entry)),
             Through,
+            READ_ONLY,
         ),
+        // The own tables leave the whole image out of the direct map.
         access(
             "interrupt_table_write",
             gate,
@@ -248,6 +335,7 @@ fn list(info: &BootInfo, places: &Places) -> [Access; 31] {
                 seen: exceptions::unused_byte(),
             },
             Through,
+            NOT_PRESENT_WRITE,
         ),
         access(
             "segment_table_write",
@@ -256,8 +344,145 @@ fn list(info: &BootInfo, places: &Places) -> [Access; 31] {
                 seen: segments::unused_byte(),
             },
             Through,
+            NOT_PRESENT_WRITE,
         ),
-        access("constant_write_wp_off", constant, WriteUnprotected, Through),
+        access(
+            "constant_write_wp_off",
+            constant,
+            WriteUnprotected,
+            Through,
+            Through,
+        ),
+    ]
+}
+
+/// An access that is made with the own tables only.
+fn own_access(name: &'static str, address: u64, what: What, own: Expected) -> Access {
+    Access {
+        name,
+        address,
+        what,
+        loader: Expected::Open,
+        own,
+    }
+}
+
+/// The tables of the CPU at the address they are linked at, and the second mapping of them.
+fn list_of_cpu_tables() -> [Access; 7] {
+    use Expected::Through;
+    use What::*;
+
+    let write = |address| Write { seen: address };
+    let gate = exceptions::unused_byte();
+    let segment = segments::unused_byte();
+    let task_state = segments::unused_task_byte();
+    let task_entry = segments::task_entry();
+    let window = window::writable_address(gate);
+    [
+        own_access("interrupt_table_write_linked", gate, write(gate), READ_ONLY),
+        own_access(
+            "segment_table_write_linked",
+            segment,
+            write(segment),
+            READ_ONLY,
+        ),
+        own_access(
+            "task_state_write_linked",
+            task_state,
+            write(task_state),
+            READ_ONLY,
+        ),
+        own_access(
+            "task_register_load",
+            task_entry,
+            LoadTaskRegister { in_window: false },
+            READ_ONLY,
+        ),
+        own_access(
+            "task_register_load_window",
+            task_entry,
+            LoadTaskRegister { in_window: true },
+            Through,
+        ),
+        own_access("window_write", window, Write { seen: gate }, Through),
+        own_access(
+            "window_execute",
+            window,
+            Execute { plant: window },
+            NO_EXECUTE,
+        ),
+    ]
+}
+
+/// The pages of upper.rs, before their upper entries are restricted.
+fn list_before_restriction(plant: u64) -> [Access; 2] {
+    let write = What::Write {
+        seen: upper::READ_ONLY,
+    };
+    let execute = What::Execute { plant };
+    [
+        own_access(
+            "upper_write_before",
+            upper::READ_ONLY,
+            write,
+            Expected::Through,
+        ),
+        own_access(
+            "upper_execute_before",
+            upper::NO_EXECUTE_ABOVE,
+            execute,
+            Expected::Through,
+        ),
+    ]
+}
+
+/// The same accesses after it. The two reads at the end may leave translations in the CPU, so that a
+/// missing flush can show when the pages are unmapped.
+fn list_after_restriction(plant: u64, reserved: [u64; 2]) -> [Access; 6] {
+    use What::*;
+    let write = Write {
+        seen: upper::READ_ONLY,
+    };
+    let execute = Execute { plant };
+    [
+        own_access("upper_write", upper::READ_ONLY, write, READ_ONLY),
+        own_access(
+            "upper_execute",
+            upper::NO_EXECUTE_ABOVE,
+            execute,
+            NO_EXECUTE,
+        ),
+        own_access("reserved_bit_13_read", reserved[0], Read, RESERVED_BIT),
+        own_access("reserved_bit_20_read", reserved[1], Read, RESERVED_BIT),
+        own_access(
+            "upper_write_read",
+            upper::READ_ONLY,
+            Read,
+            Expected::Through,
+        ),
+        own_access(
+            "upper_execute_read",
+            upper::NO_EXECUTE_ABOVE,
+            Read,
+            Expected::Through,
+        ),
+    ]
+}
+
+fn list_after_unmapping() -> [Access; 2] {
+    [
+        own_access(
+            "upper_write_unmapped",
+            upper::READ_ONLY,
+            What::Read,
+            NOT_PRESENT,
+        ),
+        own_access(
+            "upper_execute_unmapped",
+            upper::NO_EXECUTE_ABOVE,
+            What::Read,
+            NOT_PRESENT,
+        ),
     ]
 }
 
@@ -280,59 +505,106 @@ enum Verdict {
 
 const VERDICTS: [&str; 4] = ["as_expected", "recorded", "known_of_emulator", "wrong"];
 
-/// Makes every access of the list and compares with what the tables of the loader have to do.
+/// Makes every access of the first list and compares with what the tables of the loader have to do.
 /// Returns whether none was wrong.
 pub fn run_with_loader(info: &BootInfo, places: &Places) -> bool {
     for name in NEED_OTHER_ENTRIES {
         println!("LEFT_OUT tables=loader name=\"{name}\"");
     }
-    run("loader", info, places, |access| access.loader)
+    let mut run = Run::new("loader");
+    for access in list(info, places) {
+        run.make(access.loader, &access);
+    }
+    run.finish()
 }
 
-fn run(
-    tables: &str,
-    info: &BootInfo,
-    places: &Places,
-    expected: impl Fn(&Access) -> Expected,
-) -> bool {
-    let mut counts = [0; VERDICTS.len()];
-    for access in list(info, places) {
-        let expected = expected(&access);
-        let came = make(&access);
-        let verdict = verdict(&access, expected, &came) as usize;
-        counts[verdict] += 1;
+/// The same with the kernel's own tables, and the accesses that need these. `frame` is the physical
+/// address of a page that nothing else uses.
+pub fn run_with_own(info: &BootInfo, places: &Places, own: &mut OwnTables, frame: u64) -> bool {
+    let mut run = Run::new("own");
+    let mut make = |accesses: &[Access]| {
+        for access in accesses {
+            run.make(access.own, access);
+        }
+    };
+    make(&list(info, places));
+    make(&list_of_cpu_tables());
+
+    let plant = info.hhdm_offset + frame;
+    let upper = UpperPages::map(own, frame);
+    make(&list_before_restriction(plant));
+    upper.restrict(own);
+    make(&list_after_restriction(plant, upper.reserved()));
+    upper.unmap(own);
+    make(&list_after_unmapping());
+    run.finish()
+}
+
+/// The results with one set of page tables.
+struct Run {
+    tables: &'static str,
+    /// How often each verdict came.
+    counts: [u32; VERDICTS.len()],
+}
+
+impl Run {
+    fn new(tables: &'static str) -> Run {
+        Run {
+            tables,
+            counts: [0; _],
+        }
+    }
+
+    fn make(&mut self, expected: Expected, access: &Access) {
+        let came = make(access);
+        let verdict = verdict(access, expected, &came) as usize;
+        self.counts[verdict] += 1;
         println!(
-            "ACCESS tables={tables} name={} address={:#x} expected={expected} came={came} verdict={}",
-            access.name, access.address, VERDICTS[verdict]
+            "ACCESS tables={} name={} address={:#x} expected={expected} came={came} verdict={}",
+            self.tables, access.name, access.address, VERDICTS[verdict]
         );
     }
-    print!("ACCESSES tables={tables}");
-    for (name, count) in VERDICTS.iter().zip(counts) {
-        print!(" {name}={count}");
+
+    /// Returns whether no access was wrong.
+    fn finish(self) -> bool {
+        print!("ACCESSES tables={}", self.tables);
+        for (name, count) in VERDICTS.iter().zip(self.counts) {
+            print!(" {name}={count}");
+        }
+        println!();
+        self.counts[Verdict::Wrong as usize] == 0
     }
-    println!();
-    counts[Verdict::Wrong as usize] == 0
 }
 
 /// The address in `cr2` counts too: the one of the access for a page fault, one on the same page
-/// for a double fault, and none for the other exceptions.
+/// for a double fault, and none for the other exceptions. The entry of a task state segment has 16
+/// bytes, and no manual says which of them the CPU writes.
 fn verdict(access: &Access, expected: Expected, came: &Came) -> Verdict {
     match (expected, came) {
         (Expected::Open, _) => Verdict::Recorded,
         (Expected::Through, Came::Through) => Verdict::AsExpected,
-        (Expected::Stopped(vector, code), Came::Stopped(fault)) if fault.error_code == code => {
+        (Expected::Stopped(vector, code), Came::Stopped(fault)) => {
             let address_right = match fault.vector {
+                PAGE_FAULT if matches!(access.what, What::LoadTaskRegister { .. }) => fault
+                    .cr2
+                    .is_some_and(|cr2| (access.address..access.address + 16).contains(&cr2)),
                 PAGE_FAULT => fault.cr2 == Some(access.address),
                 DOUBLE_FAULT => fault
                     .cr2
                     .is_some_and(|cr2| cr2 / PAGE == access.address / PAGE),
                 _ => fault.cr2.is_none(),
             };
-            match (vector, fault.vector) {
+            match ((vector, code), (fault.vector, fault.error_code)) {
                 _ if !address_right => Verdict::Wrong,
                 (expected, came) if expected == came => Verdict::AsExpected,
-                // QEMU without KVM does not tell the stack segment from the others here.
-                (STACK_FAULT, PROTECTION_FAULT) if cpu::is_emulated() => Verdict::KnownOfEmulator,
+                // QEMU without KVM does not tell the stack segment from the others here, and it
+                // reports a reserved bit without `P`.
+                ((STACK_FAULT, 0), (PROTECTION_FAULT, 0))
+                | ((PAGE_FAULT, PRESENT_RESERVED), (PAGE_FAULT, RESERVED))
+                    if cpu::is_emulated() =>
+                {
+                    Verdict::KnownOfEmulator
+                }
                 _ => Verdict::Wrong,
             }
         }
@@ -362,10 +634,17 @@ fn make(access: &Access) -> Came {
         }
         What::Frame { top } => and_undo(address, address, frame, top, top - address),
         What::CompiledFrame { top } => came(attempt_at(on_stack, top, 0)),
+        What::LoadTaskRegister { in_window } => {
+            let (outcome, marked) = segments::load_task_register_again(in_window);
+            match came(outcome) {
+                Came::Through if !marked => Came::NoEffect,
+                came => came,
+            }
+        }
     }
 }
 
-/// Every access of this file is made here.
+/// Every access of this file but `ltr` is made here.
 fn attempt_at(code: Code, first: u64, second: u64) -> Outcome {
     // SAFETY: the code is one of the functions below. None of them leaves anything half done. What
     // they read has no effect on a device: the list names memory, or addresses the CPU stops at.

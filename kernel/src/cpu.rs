@@ -7,6 +7,9 @@ use core::arch::x86_64::__cpuid;
 /// Bit 31 of `ecx` in leaf 1: this is a virtual machine, and leaf 0x40000000 names it.
 const HYPERVISOR: u32 = 1 << 31;
 
+/// Bit of `CR4`.
+const GLOBAL_PAGES: u64 = 1 << 7;
+
 /// The maker of the CPU, and of the virtual machine if there is one.
 pub fn print() {
     let vendor = __cpuid(0);
@@ -36,12 +39,63 @@ fn print_text(words: [u32; 3]) {
     }
 }
 
+/// How many bits of a physical address the CPU supports.
+pub fn physical_bits() -> u32 {
+    __cpuid(0x8000_0008).eax & 0xff
+}
+
 /// Physical address of the top page table.
 pub fn top_table() -> u64 {
     let cr3: u64;
     // SAFETY: reading cr3 changes nothing.
     unsafe { asm!("mov {}, cr3", out(reg) cr3, options(nomem, nostack, preserves_flags)) };
     cr3 & 0x000f_ffff_ffff_f000
+}
+
+/// Loads other page tables and turns global pages on. The write to `CR3` removes all translations of
+/// the old tables: they had no global pages, as `CR4.PGE` was off.
+///
+/// # Safety
+/// `top` is the physical address of a top page table. Everything in use is mapped there as it was.
+pub unsafe fn load_top_table(top: u64) {
+    // SAFETY: the caller answers for the tables.
+    unsafe { asm!("mov cr3, {}", in(reg) top, options(nostack, preserves_flags)) };
+    set_global_pages(true);
+}
+
+/// Removes the translation of one page, global or not. Enough for a 2 MiB page too.
+pub fn flush_page(address: u64) {
+    // SAFETY: the CPU reads the translation from the tables again when it needs it. No `nomem`, so
+    // the compiler does not move a write to the tables behind it.
+    unsafe { asm!("invlpg [{}]", in(reg) address, options(nostack, preserves_flags)) };
+}
+
+/// Removes all translations, the global ones too. Any change of `CR4.PGE` does that.
+pub fn flush_everything() {
+    set_global_pages(false);
+    set_global_pages(true);
+}
+
+/// `CR4.PGE`: whether the global bit of an entry counts.
+pub fn has_global_pages() -> bool {
+    let cr4: u64;
+    // SAFETY: reading cr4 changes nothing.
+    unsafe { asm!("mov {}, cr4", out(reg) cr4, options(nomem, nostack, preserves_flags)) };
+    cr4 & GLOBAL_PAGES != 0
+}
+
+fn set_global_pages(on: bool) {
+    let mut cr4: u64;
+    // SAFETY: only this bit changes. What it removes is read from the tables again.
+    unsafe {
+        asm!("mov {}, cr4", out(reg) cr4, options(nostack, preserves_flags));
+        cr4 = if on {
+            cr4 | GLOBAL_PAGES
+        } else {
+            cr4 & !GLOBAL_PAGES
+        };
+        asm!("mov cr4, {}", in(reg) cr4, options(nostack, preserves_flags));
+    }
 }
 
 /// `CR0.WP`: whether read-only pages also bind the kernel.

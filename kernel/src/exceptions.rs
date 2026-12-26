@@ -8,6 +8,7 @@ use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use crate::attempt;
 use crate::machine;
 use crate::segments::{self, Table};
+use crate::window::writable;
 
 const COUNT: usize = 32;
 pub const NMI: u64 = 2;
@@ -16,6 +17,7 @@ pub const PAGE_FAULT: u64 = 14;
 pub const MACHINE_CHECK: u64 = 18;
 
 /// Two words for each exception. There are no gates for interrupts: they stay off.
+#[unsafe(link_section = ".cpu_tables")]
 static GATES: [AtomicU64; COUNT * 2] = [const { AtomicU64::new(0) }; COUNT * 2];
 
 const NAMES: [&str; COUNT] = [
@@ -160,8 +162,8 @@ fn set_gate(vector: u64, stack: u8) {
         | 0x8e << 40
         | (entry >> 16 & 0xffff) << 48;
     let gate = vector as usize * 2;
-    GATES[gate].store(low, Relaxed);
-    GATES[gate + 1].store(entry >> 32, Relaxed);
+    writable(&GATES[gate]).store(low, Relaxed);
+    writable(&GATES[gate + 1]).store(entry >> 32, Relaxed);
 }
 
 /// Called by the entries. Returns the stack pointer an attempt goes on with. If there is none,

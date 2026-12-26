@@ -7,6 +7,11 @@ rust-version = "1.101"
 license = "GPL-2.0-or-later"
 publish = false
 
+[dependencies]
+fault-on-purpose = { path = ".." }
+# Put there by tools/parts.sh.
+which-page-next = { path = "../build/which-page-next" }
+
 # One wrong access that nobody expects, to see that it is reported and ends the machine.
 [features]
 unexpected-read = []

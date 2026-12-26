@@ -3,5 +3,17 @@
 version = 4
 
 [[package]]
+name = "fault-on-purpose"
+version = "0.1.0"
+
+[[package]]
 name = "kernel"
+version = "0.1.0"
+dependencies = [
+ "fault-on-purpose",
+ "which-page-next",
+]
+
+[[package]]
+name = "which-page-next"
 version = "0.1.0"

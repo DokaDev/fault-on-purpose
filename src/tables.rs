@@ -67,6 +67,15 @@ impl PageTables {
         Ok(tables)
     }
 
+    /// From now on the tables are read and written at another address. For a kernel that builds them
+    /// where it can write to all memory, and makes their frames read-only there afterwards.
+    ///
+    /// # Safety
+    /// As for `new`, also for the frames that are already in use.
+    pub unsafe fn reach_tables_at(&mut self, memory: DirectMap) {
+        self.memory = memory;
+    }
+
     /// The value for `CR3`.
     pub fn root(&self) -> PhysAddr {
         self.root

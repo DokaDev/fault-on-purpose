@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! Started by the loader of first-light. Makes wrong accesses one at a time, prints what the CPU
-//! did with each, and leaves QEMU.
+//! Started by the loader of first-light. Makes wrong accesses one at a time and prints what the CPU
+//! did with each, first with the page tables of the loader, then with its own. Then leaves QEMU.
 #![no_std]
 #![no_main]
 
@@ -12,14 +12,23 @@ mod boot_info;
 mod check;
 mod cpu;
 mod exceptions;
+mod image;
+mod layout;
+mod memory;
+mod own_tables;
 mod places;
 mod segments;
+mod upper;
+mod window;
 
 use core::arch::naked_asm;
 use core::hint::black_box;
 use core::panic::PanicInfo;
 
 use boot_info::BootInfo;
+use memory::Memory;
+use own_tables::OwnTables;
+use places::Places;
 
 /// Leaves the stack of the loader, which has no guard page. BootInfo stays in `rdi`.
 #[unsafe(naked)]
@@ -53,7 +62,19 @@ extern "C" fn main(info: *const BootInfo) -> ! {
         );
     }
     check::run();
-    let success = accesses::run_with_loader(info, &places::Places::find(info));
+    // SAFETY: nothing was taken from the free memory so far, and nobody else does.
+    let mut memory = unsafe { Memory::start(info) };
+    let places = Places::find(info, &mut memory);
+    let mut success = accesses::run_with_loader(info, &places);
+
+    let mut own = OwnTables::build(info, &mut memory);
+    layout::compare_image(info, &own);
+    own.load(info);
+    layout::check(info, &own, true);
+    let places = places.with_own_tables(info, &own);
+    let frame = memory.take(1);
+    success &= accesses::run_with_own(info, &places, &mut own, frame);
+    layout::check(info, &own, false);
     if cfg!(feature = "unexpected-read") {
         // SAFETY: not sound, and meant to be: nothing is mapped behind the image, and the report
         // of the page fault is what this feature is for.

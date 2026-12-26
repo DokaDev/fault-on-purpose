@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Addresses, and the start of an empty tree.
 
-use fault_on_purpose::{Error, PageTables, VirtAddr};
+use std::mem;
+
+use fault_on_purpose::{Error, PageSize, PageTables, Rights, VirtAddr};
 
 use crate::machine::{LEVELS, Machine, virt};
 use crate::memory::Pool;
+use crate::model::Request;
 use crate::slow_walk::Found;
 
 #[test]
@@ -51,4 +54,38 @@ fn nothing_is_mapped_at_first() {
         assert_eq!(machine.tables.raw_entry(virt(address), LEVELS[0]), Ok(0));
     }
     machine.check_tree();
+}
+
+/// The frames are copied to another place in the host, so the old place shows every write that still
+/// goes there, and the walks differ after every read.
+#[test]
+fn tables_reached_at_another_address() {
+    const PAGE: u64 = 0xffff_ffff_8000_0000;
+    let (base, frames) = (0x10_0000, 16);
+    let rights = Rights {
+        write: true,
+        execute: false,
+        global: false,
+    };
+    let map = |address| Request::Map(address, 0x1000, PageSize::Small, rights);
+    let mut machine = Machine::new(base, frames, 40, 0);
+    assert!(machine.request(map(PAGE), &[]));
+
+    let mut old = Pool::new(base, frames, 0).memory;
+    for (index, word) in machine.pool.memory.content().into_iter().enumerate() {
+        old.write(base + index as u64 * 8, word);
+    }
+    mem::swap(&mut machine.pool.memory, &mut old);
+    let memory = machine.pool.memory.direct_map();
+    // SAFETY: the pool hands out frames of this memory from now on, and the old ones were copied.
+    unsafe { machine.tables.reach_tables_at(memory) };
+
+    let before = old.content();
+    assert!(machine.request(map(0x1000), &[PAGE]));
+    assert!(machine.request(Request::Unmap(PAGE, PageSize::Small), &[PAGE]));
+    for address in [0x1000, PAGE] {
+        machine.check(address);
+    }
+    machine.check_tree();
+    assert!(old.content() == before, "written at the old address");
 }

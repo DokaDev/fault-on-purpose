@@ -3,6 +3,8 @@
 //! Addresses are physical unless a comment says otherwise.
 
 use core::mem::{align_of, offset_of, size_of};
+use core::ops::Range;
+use core::slice;
 
 pub const MAGIC: u64 = 0xeea6_e7b4_1e72_6fd4;
 pub const MAJOR: u16 = 0;
@@ -52,11 +54,16 @@ pub struct MemoryRegion {
 }
 
 pub const USABLE: u32 = 1;
+pub const KERNEL: u32 = 3;
 
 impl MemoryRegion {
     /// Kinds 1 to 6: all but Reserved, Unusable and what a later loader may add.
     pub fn in_direct_map(&self) -> bool {
         (USABLE..=6).contains(&self.kind)
+    }
+
+    pub fn range(&self) -> Range<u64> {
+        self.base..self.base + self.length
     }
 }
 
@@ -86,6 +93,25 @@ impl BootInfo {
             "memory map has a stride of {stride} bytes"
         );
         info
+    }
+
+    /// Physical address of a byte of the kernel image.
+    pub fn physical(&self, address: u64) -> u64 {
+        address - self.kernel_virt_base + self.kernel_phys_base
+    }
+
+    /// The whole pages that hold the framebuffer. Empty if there is none.
+    pub fn framebuffer(&self) -> Range<u64> {
+        let end = self.fb_addr + self.fb_size;
+        self.fb_addr / 4096 * 4096..end.next_multiple_of(4096)
+    }
+
+    /// The memory map as the allocator reads it.
+    pub fn memory_map(&'static self) -> &'static [u8] {
+        let address = self.hhdm_offset + self.memmap_addr;
+        let length = self.memmap_count * self.memmap_stride;
+        // SAFETY: the loader promises these bytes in the direct map, and nothing writes to them.
+        unsafe { slice::from_raw_parts(address as *const u8, length as usize) }
     }
 
     /// The memory map, sorted by address.

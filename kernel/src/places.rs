@@ -3,19 +3,22 @@
 
 use core::ops::Range;
 
-use crate::boot_info::{BootInfo, USABLE};
+use crate::boot_info::BootInfo;
 use crate::cpu;
+use crate::memory::Memory;
+use crate::own_tables::OwnTables;
 
 const PAGE: u64 = 4096;
 
-const PRESENT: u64 = 1 << 0;
-const LARGE: u64 = 1 << 7;
-const ADDRESS: u64 = 0x000f_ffff_ffff_f000;
+pub const PRESENT: u64 = 1 << 0;
+pub const LARGE: u64 = 1 << 7;
+pub const ADDRESS: u64 = 0x000f_ffff_ffff_f000;
 
 pub struct Places {
     /// The UEFI system table. The firmware used it at its physical address.
     pub firmware: u64,
-    /// The first page in the lower half that leads anywhere, 0 if none does.
+    /// The first page in the lower half that leads anywhere with the tables of the loader, 0 if
+    /// none does.
     pub low_page: u64,
     /// A physical address that is not in the direct map.
     pub hole: u64,
@@ -27,30 +30,48 @@ pub struct Places {
 }
 
 impl Places {
-    pub fn find(info: &'static BootInfo) -> Places {
+    /// With the tables of the loader.
+    pub fn find(info: &'static BootInfo, memory: &mut Memory) -> Places {
         let top = cpu::top_table();
         let tables = Tables {
             direct_map: info.hhdm_offset,
         };
-        let unused = (0..512).find(|index| tables.entry(top, *index) == 0);
+        let first = info.hhdm_offset + memory.take(4);
         Places {
             firmware: info.efi_system_table,
             low_page: tables.first_page(top, 39, 0..256).unwrap_or(0),
             hole: hole(info).expect("the direct map has no hole"),
-            direct_pages: free_pages(info).expect("no three free pages"),
-            unused_entry: top + unused.expect("no unused entry in the top page table") * 8 + 1,
+            direct_pages: [first, first + PAGE, first + 2 * PAGE],
+            unused_entry: tables.unused_entry(top),
+        }
+    }
+
+    /// The same places with the own tables. Only the page table is another one.
+    pub fn with_own_tables(self, info: &BootInfo, own: &OwnTables) -> Places {
+        let tables = Tables {
+            direct_map: info.hhdm_offset,
+        };
+        Places {
+            unused_entry: tables.unused_entry(own.root()),
+            ..self
         }
     }
 }
 
-struct Tables {
-    direct_map: u64,
+/// Page tables, read through the direct map.
+pub struct Tables {
+    pub direct_map: u64,
 }
 
 impl Tables {
-    fn entry(&self, table: u64, index: u64) -> u64 {
+    fn unused_entry(&self, top: u64) -> u64 {
+        let unused = (0..512).find(|index| self.entry(top, *index) == 0);
+        top + unused.expect("no unused entry in the top page table") * 8 + 1
+    }
+
+    pub fn entry(&self, table: u64, index: u64) -> u64 {
         let address = self.direct_map + table + index * 8;
-        // SAFETY: all page tables are in the direct map, and only the CPU writes to them.
+        // SAFETY: all page tables are in the direct map, and nothing changes them meanwhile.
         unsafe { (address as *const u64).read_volatile() }
     }
 
@@ -87,19 +108,4 @@ fn hole(info: &'static BootInfo) -> Option<u64> {
         .filter(|region| region.in_direct_map())
         .map(|region| region.base + region.length)
         .find(|end| !mapped(*end))
-}
-
-/// Zeroed. From the largest region, so not from the first MiB, where the firmware may have left something.
-fn free_pages(info: &'static BootInfo) -> Option<[u64; 3]> {
-    let region = info
-        .regions()
-        .filter(|region| region.kind == USABLE)
-        .max_by_key(|region| region.length)?;
-    let page = info.hhdm_offset + region.base;
-    if region.length < 3 * PAGE {
-        return None;
-    }
-    // SAFETY: free memory in the direct map, and this is the only place that takes any.
-    unsafe { (page as *mut u8).write_bytes(0, 3 * PAGE as usize) };
-    Some([page, page + PAGE, page + 2 * PAGE])
 }
