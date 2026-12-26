@@ -518,10 +518,17 @@ pub fn run_with_loader(info: &BootInfo, places: &Places) -> bool {
     run.finish()
 }
 
-/// The same with the kernel's own tables, and the accesses that need these. `frame` is the physical
+/// The same with the kernel's own tables, and the accesses that need these. `name` is for the output,
+/// `frame` is the physical
 /// address of a page that nothing else uses.
-pub fn run_with_own(info: &BootInfo, places: &Places, own: &mut OwnTables, frame: u64) -> bool {
-    let mut run = Run::new("own");
+pub fn run_with_own(
+    name: &'static str,
+    info: &BootInfo,
+    places: &Places,
+    own: &mut OwnTables,
+    frame: u64,
+) -> bool {
+    let mut run = Run::new(name);
     let mut make = |accesses: &[Access]| {
         for access in accesses {
             run.make(access.own, access);
@@ -716,8 +723,9 @@ fn plant_and_execute(address: u64, plant: u64) -> Came {
     came
 }
 
+/// Returns the byte at the address.
 #[unsafe(naked)]
-unsafe extern "C" fn read(address: u64, _: u64) -> u64 {
+pub unsafe extern "C" fn read(address: u64, _: u64) -> u64 {
     naked_asm!("movzx eax, byte ptr [rdi]", "ret")
 }
 
@@ -733,7 +741,7 @@ unsafe extern "C" fn read_rbp(address: u64, _: u64) -> u64 {
 }
 
 #[unsafe(naked)]
-unsafe extern "C" fn write(address: u64, byte: u64) -> u64 {
+pub unsafe extern "C" fn write(address: u64, byte: u64) -> u64 {
     naked_asm!("mov [rdi], sil", "ret")
 }
 

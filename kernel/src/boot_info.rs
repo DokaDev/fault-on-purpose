@@ -6,10 +6,13 @@ use core::mem::{align_of, offset_of, size_of};
 use core::ops::Range;
 use core::slice;
 
+use crate::memory::Memory;
+
 pub const MAGIC: u64 = 0xeea6_e7b4_1e72_6fd4;
 pub const MAJOR: u16 = 0;
 
 #[repr(C)]
+#[derive(Clone, Copy)]
 pub struct BootInfo {
     pub magic: u64,
     pub major: u16,
@@ -54,6 +57,8 @@ pub struct MemoryRegion {
 }
 
 pub const USABLE: u32 = 1;
+/// Of the loader: BootInfo, the memory maps, the first stack, page tables, segment table.
+pub const LOADER: u32 = 2;
 pub const KERNEL: u32 = 3;
 
 impl MemoryRegion {
@@ -93,6 +98,31 @@ impl BootInfo {
             "memory map has a stride of {stride} bytes"
         );
         info
+    }
+
+    /// A copy of BootInfo and the memory map in memory of the kernel. The raw UEFI map is not copied,
+    /// since nothing here reads it, and the copy says that there is none.
+    pub fn copy(&'static self, memory: &mut Memory) -> &'static BootInfo {
+        let map = self.memory_map();
+        let size = size_of::<BootInfo>() + map.len();
+        let start = memory.take(size.div_ceil(4096).next_power_of_two() as u64);
+        let map_start = start + size_of::<BootInfo>() as u64;
+        let copy = BootInfo {
+            total_size: size_of::<BootInfo>() as u32,
+            memmap_addr: map_start,
+            efi_memmap_addr: 0,
+            efi_memmap_size: 0,
+            ..*self
+        };
+        let pointer = |physical| (self.hhdm_offset + physical) as *mut u8;
+        // SAFETY: the pages were just taken, are large enough for both, and are never given back.
+        // Nothing writes to them after this.
+        unsafe {
+            pointer(map_start).copy_from_nonoverlapping(map.as_ptr(), map.len());
+            let place = pointer(start).cast::<BootInfo>();
+            place.write(copy);
+            &*place
+        }
     }
 
     /// Physical address of a byte of the kernel image.

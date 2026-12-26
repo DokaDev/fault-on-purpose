@@ -15,6 +15,7 @@ mod exceptions;
 mod image;
 mod layout;
 mod memory;
+mod old_entries;
 mod own_tables;
 mod places;
 mod segments;
@@ -73,7 +74,18 @@ extern "C" fn main(info: *const BootInfo) -> ! {
     layout::check(info, &own, true);
     let places = places.with_own_tables(info, &own);
     let frame = memory.take(1);
-    success &= accesses::run_with_own(info, &places, &mut own, frame);
+    success &= accesses::run_with_own("own", info, &places, &mut own, frame);
+    success &= old_entries::run(info, &mut own, &mut memory);
+    layout::check(info, &own, false);
+
+    let info = info.copy(&mut memory);
+    // SAFETY: the stack was left at `_start`, segment table and page tables are the kernel's own, and
+    // from here on `info` is the copy. Nothing kept a reference to the old one.
+    let pages = unsafe { memory.add_loader(info) };
+    assert!(memory.has_everything(info), "free memory was forgotten");
+    println!("LOADER_MEMORY pages={pages} KiB={}", pages * 4);
+    println!("CHECK every_free_page pages={}", memory.use_every_page());
+    success &= accesses::run_with_own("own_without_loader", info, &places, &mut own, frame);
     layout::check(info, &own, false);
     if cfg!(feature = "unexpected-read") {
         // SAFETY: not sound, and meant to be: nothing is mapped behind the image, and the report

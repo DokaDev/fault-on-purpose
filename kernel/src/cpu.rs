@@ -26,6 +26,12 @@ pub fn is_emulated() -> bool {
     machine().is_some_and(|name| name.map(u32::to_le_bytes).as_flattened() == b"TCGTCGTCGTCG")
 }
 
+/// `CPUID`: on every CPU with virtual machines the host has to answer it. Does nothing else that
+/// matters here; the manuals do not name it among what removes translations.
+pub fn leave_virtual_machine() {
+    __cpuid(0);
+}
+
 fn machine() -> Option<[u32; 3]> {
     let name = __cpuid(0x4000_0000);
     (__cpuid(1).ecx & HYPERVISOR != 0).then_some([name.ebx, name.ecx, name.edx])
@@ -61,6 +67,14 @@ pub unsafe fn load_top_table(top: u64) {
     // SAFETY: the caller answers for the tables.
     unsafe { asm!("mov cr3, {}", in(reg) top, options(nostack, preserves_flags)) };
     set_global_pages(true);
+}
+
+/// Writes the same value to `CR3`. Removes all translations but the global ones.
+pub fn write_top_table_again() {
+    // SAFETY: the same tables stay in use. No `nomem`, as in `flush_page`.
+    unsafe {
+        asm!("mov {top}, cr3", "mov cr3, {top}", top = out(reg) _, options(nostack, preserves_flags));
+    }
 }
 
 /// Removes the translation of one page, global or not. Enough for a 2 MiB page too.
