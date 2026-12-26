@@ -49,6 +49,23 @@ pub struct Rights {
 ///
 /// Also given when rights were only added. The manuals leave that flush to the kernel, but without
 /// it an access that is allowed now can still fault once.
+///
+/// Dropping it without a word is a warning, also behind an `unwrap`:
+/// ```
+/// #![deny(unused_must_use)]
+/// # use fault_on_purpose::{PageSize, PageTables, VirtAddr};
+/// fn unmap(tables: &mut PageTables, page: VirtAddr) {
+///     let (_frame, flush) = tables.unmap(page, PageSize::Small).unwrap();
+///     flush.leave_old_translations();
+/// }
+/// ```
+/// ```compile_fail
+/// #![deny(unused_must_use)]
+/// # use fault_on_purpose::{PageSize, PageTables, VirtAddr};
+/// fn unmap(tables: &mut PageTables, page: VirtAddr) {
+///     tables.unmap(page, PageSize::Small).unwrap();
+/// }
+/// ```
 #[must_use = "the CPU may go on with the old entry: flush, or call `leave_old_translations`"]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Flush {

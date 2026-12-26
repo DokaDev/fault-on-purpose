@@ -46,8 +46,8 @@ impl PageTables {
     /// address bits, CPUID Fn8000_0008 EAX[7:0].
     ///
     /// # Safety
-    /// All frames that `frames` hands out, now and later, can be read and written at `memory` for
-    /// as long as the tables are used.
+    /// `memory` is the direct map that [`Frames`] speaks of: every frame handed out for these tables,
+    /// now and later, can be read and written there for as long as they are used.
     pub unsafe fn new(
         memory: DirectMap,
         physical_bits: u32,

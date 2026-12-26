@@ -150,7 +150,8 @@ impl Way {
     }
 }
 
-/// Everything a tree contains, found by reading all entries of all tables.
+/// Everything a tree contains, found by reading all entries of all tables. An entry with a bit that
+/// nobody asked for is an error: user mode, memory types, free bits.
 #[derive(Default)]
 pub struct Tree {
     /// The first address of each page.
@@ -178,9 +179,21 @@ impl Tree {
             match decode(entry, level, m) {
                 Entry::NotPresent => assert_eq!(entry, 0, "level {level}, {virt:x}"),
                 Entry::Reserved(bits) => panic!("reserved bits {bits:x} for {virt:x}"),
-                Entry::Table(next) => self.add(memory, m, next, level - 1, virt),
-                Entry::Page(_) => self.pages.push(virt),
+                Entry::Table(next) => {
+                    only_bits(entry - next, &[0, 1, 5, 63]);
+                    self.add(memory, m, next, level - 1, virt);
+                }
+                Entry::Page(frame) => {
+                    let large = if level == 1 { 0 } else { 7 };
+                    only_bits(entry - frame, &[0, 1, 5, 6, 8, 63, large]);
+                    self.pages.push(virt);
+                }
             }
         }
     }
+}
+
+fn only_bits(entry: u64, allowed: &[u32]) {
+    let other = (0..64).find(|number| bit(entry, *number) && !allowed.contains(number));
+    assert_eq!(other, None, "a bit nobody asked for in {entry:x}");
 }

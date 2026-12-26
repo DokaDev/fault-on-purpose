@@ -188,11 +188,11 @@ impl Entry {
         Self(if on { self.0 | bit } else { self.0 & !bit })
     }
 
-    /// For the entry of a 2 MiB page: the entry of the 4 KiB page `index` in it. All other bits
-    /// are kept, only PAT is at another place.
+    /// For the entry of a 2 MiB page: the entry of the 4 KiB page `index` in it. PAT moves to the
+    /// bit that was `LARGE`, all others are kept.
     pub fn small_part(self, index: usize) -> Self {
         let frame = self.frame(PageSize::Large).get() + index as u64 * PageSize::Small.bytes();
-        let kept = self.0 & !(Self::frame_bits(PageSize::Large) | LARGE | LARGE_PAT);
+        let kept = self.0 & !(Self::frame_bits(PageSize::Large) | LARGE_PAT);
         Self(kept | frame).with(SMALL_PAT, self.0 & LARGE_PAT != 0)
     }
 }
