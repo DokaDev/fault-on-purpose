@@ -8,7 +8,9 @@ use core::arch::x86_64::__cpuid;
 const HYPERVISOR: u32 = 1 << 31;
 
 /// Bit of `CR4`.
-const GLOBAL_PAGES: u64 = 1 << 7;
+pub const GLOBAL_PAGES: u64 = 1 << 7;
+/// Bit of `CR0`.
+pub const WRITE_PROTECT: u64 = 1 << 16;
 
 /// The maker of the CPU, and of the virtual machine if there is one.
 pub fn print() {
@@ -19,6 +21,11 @@ pub fn print() {
     print!(" version={version:#x} machine=");
     print_text(machine().unwrap_or_default());
     println!();
+}
+
+#[cfg(feature = "measure")]
+pub fn is_virtual_machine() -> bool {
+    machine().is_some()
 }
 
 /// Whether QEMU runs without KVM, so that the CPU is a program.
@@ -115,13 +122,16 @@ fn set_global_pages(on: bool) {
 
 /// `CR0.WP`: whether read-only pages also bind the kernel.
 pub fn set_write_protect(on: bool) {
-    const WP: u64 = 1 << 16;
     let mut cr0: u64;
     // SAFETY: only this bit changes. Without it writes go through that would fault with it, and
     // the kernel does not rely on such a fault.
     unsafe {
         asm!("mov {}, cr0", out(reg) cr0, options(nostack, preserves_flags));
-        cr0 = if on { cr0 | WP } else { cr0 & !WP };
+        cr0 = if on {
+            cr0 | WRITE_PROTECT
+        } else {
+            cr0 & !WRITE_PROTECT
+        };
         asm!("mov cr0, {}", in(reg) cr0, options(nostack, preserves_flags));
     }
 }

@@ -12,10 +12,14 @@ fault-on-purpose = { path = ".." }
 # Put there by tools/parts.sh.
 which-page-next = { path = "../build/which-page-next" }
 
-# One wrong access that nobody expects, to see that it is reported and ends the machine.
 [features]
+# One wrong access that nobody expects, to see that it is reported and ends the machine.
 unexpected-read = []
 unexpected-overflow = []
+# Counts the frames of the page tables and times changes, after everything else.
+measure = []
+# Writes to page tables with CR0.WP off instead of through the window. To compare the times.
+write-protect-off = []
 
 # There is no test harness without an operating system.
 [[bin]]

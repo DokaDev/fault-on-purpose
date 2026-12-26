@@ -14,6 +14,8 @@ mod cpu;
 mod exceptions;
 mod image;
 mod layout;
+#[cfg(feature = "measure")]
+mod measure;
 mod memory;
 mod old_entries;
 mod own_tables;
@@ -87,6 +89,11 @@ extern "C" fn main(info: *const BootInfo) -> ! {
     println!("CHECK every_free_page pages={}", memory.use_every_page());
     success &= accesses::run_with_own("own_without_loader", info, &places, &mut own, frame);
     layout::check(info, &own, false);
+    #[cfg(feature = "measure")]
+    {
+        measure::run(info, &mut own, &mut memory);
+        layout::check(info, &own, false);
+    }
     if cfg!(feature = "unexpected-read") {
         // SAFETY: not sound, and meant to be: nothing is mapped behind the image, and the report
         // of the page fault is what this feature is for.

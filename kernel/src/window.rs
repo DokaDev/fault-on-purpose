@@ -17,14 +17,19 @@
 //! The price: a wrong pointer that happens to lead into the window is not stopped (the access
 //! `window_write`), and the window needs page tables of its own.
 //!
-//! The choice is made in this file. For the other way `writable` would return the word itself,
-//! `page_tables` the direct map, and `change` would turn WP off and on again.
+//! The choice is made in this file. With the feature `write-protect-off` the page tables are written
+//! the other way, in the direct map, to compare the times. All else stays as it is: the window is
+//! still there, and the tables of the CPU are written through it.
 
 use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 use fault_on_purpose::DirectMap;
 
 use crate::boot_info::BootInfo;
+use crate::cpu;
+
+/// Whether page tables are written the other way.
+pub const WRITE_PROTECT_OFF: bool = cfg!(feature = "write-protect-off");
 
 /// 64 TiB behind the usual start of the direct map.
 pub const START: u64 = 0xffff_c000_0000_0000;
@@ -56,12 +61,24 @@ pub fn writable<T>(word: &'static T) -> &'static T {
 }
 
 /// Where the page tables are read and written.
-pub fn page_tables() -> DirectMap {
-    DirectMap { offset: START }
+pub fn page_tables(info: &BootInfo) -> DirectMap {
+    let offset = if WRITE_PROTECT_OFF {
+        info.hhdm_offset
+    } else {
+        START
+    };
+    DirectMap { offset }
 }
 
 /// Every change of the page tables in use is made in here. With the window there is nothing to do
 /// before and after it.
 pub fn change<R>(write: impl FnOnce() -> R) -> R {
-    write()
+    if WRITE_PROTECT_OFF {
+        cpu::set_write_protect(false);
+    }
+    let result = write();
+    if WRITE_PROTECT_OFF {
+        cpu::set_write_protect(true);
+    }
+    result
 }

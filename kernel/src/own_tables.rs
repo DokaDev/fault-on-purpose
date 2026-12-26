@@ -165,8 +165,9 @@ impl OwnTables {
         // mapped the direct map at the same place. Nothing else is in use.
         unsafe { cpu::load_top_table(self.root()) };
         window::open(info);
-        // SAFETY: the window has the whole block that the frames come from, at the same distance.
-        unsafe { self.tables.reach_tables_at(window::page_tables()) };
+        // SAFETY: the window and the direct map both have the whole block that the frames come from.
+        // Where it is read-only, `window::change` makes the write possible.
+        unsafe { self.tables.reach_tables_at(window::page_tables(info)) };
     }
 
     /// Changes the tables while they are in use.
@@ -250,7 +251,7 @@ impl OwnTables {
 
 /// The first stretch of physical memory at or behind `from` that belongs in the direct map. Regions
 /// that touch are joined, so a 2 MiB page can reach over the border between them.
-fn next_stretch(info: &'static BootInfo, from: u64) -> Option<Range<u64>> {
+pub fn next_stretch(info: &'static BootInfo, from: u64) -> Option<Range<u64>> {
     let parts = || {
         info.regions()
             .filter(|region| region.in_direct_map() && region.kind != KERNEL)

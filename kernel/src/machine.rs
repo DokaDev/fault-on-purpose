@@ -72,6 +72,31 @@ pub fn exit(value: u32) -> ! {
     }
 }
 
+/// How far `clock` counts in 50 ms, by the third channel of the programmable interval timer.
+#[cfg(feature = "measure")]
+pub fn count_for_50_ms(clock: impl Fn() -> u64) -> u64 {
+    /// It counts down at 1193182 Hz.
+    const COUNTER: u16 = 0x42;
+    const COMMAND: u16 = 0x43;
+    /// Bit 0 lets the channel count, bit 1 is the speaker, bit 5 the output of the channel.
+    const CONTROL: u16 = 0x61;
+    const ENDED: u8 = 1 << 5;
+
+    let [low, high] = ((1_193_182 / 20) as u16).to_le_bytes();
+    // SAFETY: nothing else uses this channel, and it raises no interrupt.
+    unsafe {
+        // Only bits 0 to 3 can be written.
+        out8(CONTROL, in8(CONTROL) & 0b1100 | 1);
+        // Both bytes of the count, and one run after which the output goes up.
+        out8(COMMAND, 0b1011_0000);
+        out8(COUNTER, low);
+        out8(COUNTER, high);
+        let start = clock();
+        while in8(CONTROL) & ENDED == 0 {}
+        clock() - start
+    }
+}
+
 fn wait_for(status: u8) {
     // SAFETY: reading the line status register only clears its error bits.
     while unsafe { in8(LINE_STATUS) } & status == 0 {}
