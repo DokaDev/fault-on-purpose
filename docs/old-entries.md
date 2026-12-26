@@ -48,4 +48,4 @@ In the table a page that loses the right to write was written just before. The s
 
 For the first write the CPU has to set the dirty bit in the entry of the page. It fits that it reads this entry again for that and sees the change, but not a change one level above. So a forgotten flush can stay hidden until the page is written twice.
 
-Not noticed by any check: a forgotten flush before the frames of tables are given back.
+Mistakes that stay hidden all the same: [own-tables.md](own-tables.md#mistakes-put-in).

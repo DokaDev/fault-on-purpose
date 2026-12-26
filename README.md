@@ -51,7 +51,8 @@ With the tables of the loader, all of it: [loader-tables.md](docs/loader-tables.
 - A read-only segment table is possible, but loading the task register writes to it. That needs a second, writable address.
 - If the CPU is not told about a change, it goes on with the old entry nearly every time: 999 or 1000 of 1000. A page that was taken away can still be read. All of it: [old-entries.md](docs/old-entries.md).
 - With KVM such a mistake can stay hidden. Whatever leaves the virtual machine, one character on the serial port for example, removes the old entries.
-- With own tables nothing of the loader is needed any more. With 256 MiB that gives back 662 pages, 2.6 MiB. After that every free page was written and read back, and the accesses came out the same.
+- With own tables nothing of the loader is needed any more. That gives back 2.6 MiB. After that every free page was written and read back, with 256 and with 2048 MiB, and the accesses came out the same.
+- 53 single mistakes were put into the kernel, 45 were noticed with KVM. One of the others is noticed by no check at all: the CPU is not told before the memory of old page tables is used for something else.
 - 54 single mistakes were put into the code for page tables, 53 were noticed. The one left: when a 2 MiB page is split, the new table is linked before it is filled. No test here can look at that moment.
 
 ## To repeat

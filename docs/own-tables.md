@@ -14,7 +14,7 @@ Output of `tools/boot.sh kvm 256` at commit f0922aa on 2026-12-26, in short form
 | `0xffffe00000000000` | pages of the experiments | |
 | `0xffffffff80000000` | kernel image, each segment by itself, a page left out below each stack | code: read, execute. constants, tables of the CPU: read. the rest: read, write |
 
-"Tables of the CPU" are the interrupt table, the segment table and the task state segment. With 256 MiB the page tables take 15 frames: 1 for the top, 3 for the image, 8 for the direct map, 3 for the window. After loading them the kernel walks through all of them and compares each page with a list that is made separately.
+"Tables of the CPU" are the interrupt table, the segment table and the task state segment. With 256 MiB the page tables take 15 frames: 1 for the top, 3 for the image, 8 for the direct map, 3 for the window. With 2048 MiB it is 17, because nearly all of the direct map is large pages. After loading them the kernel walks through all of them and compares each page with a list that is made separately.
 
 Decisions:
 
@@ -95,4 +95,15 @@ Without KVM (TCG) the two differences of loader-tables.md are there again, and o
 
 ## Mistakes put in
 
-28 mistakes were put into the kernel one at a time, 25 were noticed with KVM. The other three were forgotten flushes: of one page, of everything, and before the frames of tables are given back. The first two were noticed without KVM. Between a change and the next access this kernel writes to the serial port. For that the virtual machine is left, and here that alone removes all old entries: [old-entries.md](old-entries.md).
+53 mistakes were put into the kernel one at a time, at commit a465c01, with KVM. 45 were noticed: rights that are too wide, a guard page that is mapped, regions left out, tables of the loader still in use, `INVLPG` forgotten or given the wrong address, and more. The other eight:
+
+| Mistake | Why it is not noticed |
+|---|---|
+| the CPU not told before the frames of tables are given back | nothing here uses such a frame again soon enough |
+| the CPU not told when a try is cleaned up, for a small and for a large page | the next `INVLPG` for the address follows anyway |
+| `CR4` written without changing PGE | the write leaves the virtual machine, and that alone removes everything. Noticed without KVM |
+| the library asks for too little after a split | an `INVLPG` for the same address follows. Noticed by the tests of the library |
+| the library asks for too little after a change of an upper entry | the page that is looked at is the one that is flushed. Noticed by the tests of the library |
+| the global pages of a try are not global, a page is not written before it loses the right | they change rows that are only recorded: [old-entries.md](old-entries.md) |
+
+The first one is a real gap. An old entry of an upper level could lead the CPU into a frame that holds something else by then.
