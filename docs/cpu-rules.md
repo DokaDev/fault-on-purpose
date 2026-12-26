@@ -131,7 +131,8 @@ Global: G=1 in a leaf entry, with CR4.PGE=1.
 
 - Upper entry, Intel: INVLPG for each page under it, and at least once even if nothing under it is present; or write CR3 (only if no global pages under it); or change CR4.PGE.
 - Upper entry, AMD: clear P and run INVLPG before modifying it, even if nothing under it is valid.
-- Page size, Intel: translations of both sizes may exist. To avoid it: clear P, flush, write the new entry. AMD: no statement found (text search).
+- Page size, Intel: translations of both sizes may exist. If the frame, the rights or another attribute change together with the size: clear P, flush, write the new entry. AMD: no statement found (text search).
+- One INVLPG is enough for a 2 MiB page, also if the CPU keeps it as several small translations. That holds while the tables still map it as one page (Intel §5.10.4.1, §5.10.4.2, footnotes).
 - Conclusion: a reserved bit newly set in a present entry behaves like removed rights: a cached translation may hide it.
 - A kernel stack or table page must not be reused before the flush: stale translations can still write to it (Intel §5.10.4.4).
 
