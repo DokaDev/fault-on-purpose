@@ -11,29 +11,45 @@ Each one is made twice: with the tables of the loader, then with the tables the 
 
 | Access | Expected with own tables |
 |---|---|
-| read, write, execute at address 0, and at a low address the firmware used | page fault |
+| read, write, execute at address 0, and at a low address the firmware used | page fault, not present |
 | write to the code of the kernel, write to its constants | page fault, write to a page that is present |
-| the same two through the direct map | page fault |
-| execute data, the stack, a page of the direct map | page fault, instruction fetch |
-| read behind the end of the kernel image, in a gap between its segments, in a hole of the direct map | page fault, not present |
-| an address that is not canonical | general protection, no address |
-| run the stack over its end | page fault on a guard page, taken on another stack |
-| read a page after it was unmapped, with and without telling the CPU | page fault only for certain if the CPU was told |
-| write to a page after it was made read-only, with and without telling the CPU | the same |
-| write to a read-only page while CR0.WP is off | goes through |
-| an entry with a reserved bit set | page fault with the reserved bit in the error code |
+| the same two through the direct map | page fault. Present if the second mapping stays and is read-only, not present if it is taken out |
+| execute data, the stack, a page of the direct map | page fault, instruction fetch. Needs `EFER.NXE` |
+| read behind the end of the kernel image, in a hole of the direct map, in a gap between segments if there is one | page fault, not present |
+| read and jump at an address that is not canonical | general protection, error code 0, `CR2` not written |
+| the same read with `RBP` as base | stack fault, error code 0 |
+| run the stack over its end, only the double fault has a stack of its own | double fault, `CR2` holds the address on the guard page |
+| the same, the page fault has a stack of its own too | page fault on the guard page |
+| a stack frame larger than the guard page | not stopped: it lands behind the guard page |
+| write to a page table, the interrupt table and the segment table through the direct map | page fault if they are read-only there |
+| write with `R/W` = 0 only in an upper level, execute with no execute only in an upper level | page fault |
+| write to a read-only page with `CR0.WP` off | goes through |
+| an entry with a reserved bit set, address never used before | page fault with the reserved bit in the error code. Bits 13 to 20 of a 2 MiB entry are reserved on every CPU |
+
+Old entries. Each page is touched just before the change, for a write also written, so that the CPU may hold the entry:
+
+| Change | CPU told | Expected |
+|---|---|---|
+| page unmapped, page made read-only, another page put there | yes | the new entry counts |
+| the same three | no | either. Recorded |
+| not present to present | no | works at once |
+| read-only to writable | no | works, at most one fault first. Recorded |
+| global page unmapped, only `CR3` written again | no | the old entry may stay. Recorded |
+| 2 MiB page split into 4 KiB pages, one of them made read-only | no | either. Recorded |
 
 An access that is expected to be stopped and is not counts as a failure, and so does the opposite. Accesses that may go either way are only recorded.
 
+The rules behind the tables: [cpu-rules.md](cpu-rules.md). What other kernels do: [existing-kernels.md](existing-kernels.md).
+
 ## Coming back
 
-The kernel has to go on after each fault. Before the access it notes which exception it expects and where to go on. The handler compares, notes what really came, and returns to that place. An exception nobody expects ends the machine with an error.
+The kernel has to go on after each fault. Before the access it notes which exception it expects, the stack pointer and the place to go on. The handler compares, notes what really came, and goes to that place with that stack pointer. It does not use the saved instruction pointer, which is undefined after a double fault. An exception nobody expects ends the machine with an error.
 
-A stack that ran over cannot take the exception. That one needs a stack of its own.
+A stack that ran over cannot take the exception, so the CPU has to switch to another one (interrupt stack table). For the double fault always; for the page fault only in one of the two tries, because a page fault inside its own handler would write over the first frame. The manuals do not promise that a program can go on after a double fault. Whether it works here is part of what is tried.
 
 ## Checks
 
-- The code that builds and changes tables also runs as an ordinary program. There a second, slow page walk written from the manual says what each address leads to, and both are compared.
+- The code that builds and changes tables also runs as an ordinary program. There a second, slow page walk written from the manual says what each address leads to, and both are compared. The accessed and dirty bits are left out, the CPU writes them.
 - Every run with KVM and without it. Without KVM the CPU is a program, and it need not keep old entries as long as a real one.
 - Mistakes are put in on purpose, one at a time, to see whether the checks notice.
 
