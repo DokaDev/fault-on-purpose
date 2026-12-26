@@ -11,8 +11,8 @@ use crate::segments::{self, Table};
 
 const COUNT: usize = 32;
 pub const NMI: u64 = 2;
-const DOUBLE_FAULT: usize = 8;
-const PAGE_FAULT: u64 = 14;
+pub const DOUBLE_FAULT: u64 = 8;
+pub const PAGE_FAULT: u64 = 14;
 pub const MACHINE_CHECK: u64 = 18;
 
 /// Two words for each exception. There are no gates for interrupts: they stay off.
@@ -125,7 +125,7 @@ unsafe extern "C" {
 }
 
 pub fn start() {
-    for vector in 0..COUNT {
+    for vector in 0..COUNT as u64 {
         let stack = if vector == DOUBLE_FAULT {
             segments::DOUBLE_FAULT_STACK
         } else {
@@ -140,17 +140,28 @@ pub fn start() {
     }
 }
 
+/// With a stack of its own, a page fault in the handler of a page fault writes over the first one.
+pub fn set_page_fault_stack(own: bool) {
+    set_gate(PAGE_FAULT, if own { segments::PAGE_FAULT_STACK } else { 0 });
+}
+
+/// Address of a byte of the interrupt table that the CPU ignores: in the last word of a gate.
+pub fn unused_byte() -> u64 {
+    GATES.as_ptr() as u64 + size_of_val(&GATES) as u64 - 4
+}
+
 /// `stack` is a number of a stack in the task state segment, or 0 to stay on the current one.
-fn set_gate(vector: usize, stack: u8) {
-    let entry = &raw const exception_entries as u64 + vector as u64 * 16;
+fn set_gate(vector: u64, stack: u8) {
+    let entry = &raw const exception_entries as u64 + vector * 16;
     // An interrupt gate, present: interrupts stay off in the handler.
     let low = entry & 0xffff
         | u64::from(segments::CODE) << 16
         | u64::from(stack) << 32
         | 0x8e << 40
         | (entry >> 16 & 0xffff) << 48;
-    GATES[vector * 2].store(low, Relaxed);
-    GATES[vector * 2 + 1].store(entry >> 32, Relaxed);
+    let gate = vector as usize * 2;
+    GATES[gate].store(low, Relaxed);
+    GATES[gate + 1].store(entry >> 32, Relaxed);
 }
 
 /// Called by the entries. Returns the stack pointer an attempt goes on with. If there is none,
@@ -188,8 +199,8 @@ extern "C" fn exception(frame: &Frame, cr2: u64) -> u64 {
     machine::exit(machine::FAILURE)
 }
 
-/// The names of the bits that are set in the error code of an exception, or 0.
-struct ErrorBits(u64, u64);
+/// Vector and error code. Printed as the names of the bits that are set, or 0.
+pub struct ErrorBits(pub u64, pub u64);
 
 impl fmt::Display for ErrorBits {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {

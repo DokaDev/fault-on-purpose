@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! Started by the loader of first-light. Prints the memory map and leaves QEMU.
+//! Started by the loader of first-light. Makes wrong accesses one at a time, prints what the CPU
+//! did with each, and leaves QEMU.
 #![no_std]
 #![no_main]
 
 #[macro_use]
 mod machine;
+mod accesses;
 mod attempt;
 mod boot_info;
 mod check;
+mod cpu;
 mod exceptions;
+mod places;
 mod segments;
 
 use core::arch::naked_asm;
@@ -41,6 +45,7 @@ extern "C" fn main(info: *const BootInfo) -> ! {
         "KERNEL virt={:#x} phys={:#x} size={:#x} direct_map={:#x}",
         info.kernel_virt_base, info.kernel_phys_base, info.kernel_size, info.hhdm_offset
     );
+    cpu::print();
     for region in info.regions() {
         println!(
             "REGION base={:#014x} length={:#014x} kind={}",
@@ -48,6 +53,7 @@ extern "C" fn main(info: *const BootInfo) -> ! {
         );
     }
     check::run();
+    let success = accesses::run_with_loader(info, &places::Places::find(info));
     if cfg!(feature = "unexpected-read") {
         // SAFETY: not sound, and meant to be: nothing is mapped behind the image, and the report
         // of the page fault is what this feature is for.
@@ -56,7 +62,11 @@ extern "C" fn main(info: *const BootInfo) -> ! {
     if cfg!(feature = "unexpected-overflow") {
         overflow(0);
     }
-    machine::exit(machine::SUCCESS)
+    machine::exit(if success {
+        machine::SUCCESS
+    } else {
+        machine::FAILURE
+    })
 }
 
 /// Calls itself until the main stack is full.

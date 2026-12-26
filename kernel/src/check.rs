@@ -7,7 +7,7 @@ use crate::attempt::{Code, Outcome, attempt};
 use crate::exceptions::name;
 use crate::segments;
 
-/// The code of each step and the vector that has to come, 0 if none. All of them load wrong
+/// The code of each step and the vector that has to come, if any. All of them load wrong
 /// values into the registers before the access.
 const STEPS: [(&str, Code, Option<u64>); 11] = [
     ("page fault", wreck_and_read, Some(14)),
@@ -22,6 +22,9 @@ const STEPS: [(&str, Code, Option<u64>); 11] = [
     ("nothing after it", wreck_and_return, None),
     ("page fault at the end", wreck_and_read, Some(14)),
 ];
+
+/// Enough to fill the small stack and to reach the page below it, but not the one after that.
+const STACK_WORDS: u64 = 1025;
 
 pub fn run() {
     let (stack, guard) = (segments::small_stack(), segments::main_stack_guard());
@@ -47,7 +50,7 @@ pub fn run() {
 extern "C" fn in_the_middle(came: &mut Option<u64>, code: Code, address: u64) {
     // SAFETY: the code only touches registers, a page that is not mapped, or the small stack,
     // which nothing else uses.
-    *came = match unsafe { attempt(code, address, 1 << 20) } {
+    *came = match unsafe { attempt(code, address, STACK_WORDS) } {
         Outcome::Through(value) => {
             assert!(value == address, "the code returned {value:#x}");
             None

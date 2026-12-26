@@ -51,6 +51,15 @@ pub struct MemoryRegion {
     pub reserved: u32,
 }
 
+pub const USABLE: u32 = 1;
+
+impl MemoryRegion {
+    /// Kinds 1 to 6: all but Reserved, Unusable and what a later loader may add.
+    pub fn in_direct_map(&self) -> bool {
+        (USABLE..=6).contains(&self.kind)
+    }
+}
+
 impl BootInfo {
     /// Stops the kernel if this is not a BootInfo it knows.
     ///

@@ -11,8 +11,9 @@ pub const CODE: u16 = 0x08;
 const DATA: u16 = 0x10;
 const TASK: u16 = 0x18;
 
-/// Number of the stack that only the double fault uses.
+/// Numbers of the stacks that only one exception uses.
 pub const DOUBLE_FAULT_STACK: u8 = 1;
+pub const PAGE_FAULT_STACK: u8 = 2;
 
 /// Nothing, code, data, and two places for the task state segment. The accessed bits are set, so
 /// that the CPU has no reason to write to the first three.
@@ -30,7 +31,9 @@ static TASK_STATE: [AtomicU32; 26] = [const { AtomicU32::new(0) }; 26];
 unsafe extern "C" {
     /// Set by link.ld, as the names below. Only the addresses mean something.
     static double_fault_stack_top: u8;
+    static page_fault_stack_top: u8;
     static main_stack_bottom: u8;
+    static main_stack_top: u8;
     static small_stack_bottom: u8;
     static small_stack_top: u8;
 }
@@ -51,19 +54,30 @@ impl Table {
     }
 }
 
+pub fn main_stack() -> Range<u64> {
+    &raw const main_stack_bottom as u64..&raw const main_stack_top as u64
+}
+
 /// The page below the main stack. It is not mapped.
 pub fn main_stack_guard() -> Range<u64> {
-    let bottom = &raw const main_stack_bottom as u64;
+    let bottom = main_stack().start;
     bottom - 4096..bottom
 }
 
-/// A stack that is only there to run over its end. The page below it is not mapped.
+/// A stack that is only there to run over its end. The page below it is not mapped, and the page
+/// below that one is mapped and unused.
 pub fn small_stack() -> Range<u64> {
     &raw const small_stack_bottom as u64..&raw const small_stack_top as u64
 }
 
+/// Address of a byte of the segment table that the CPU ignores: in the entry with number 0.
+pub fn unused_byte() -> u64 {
+    SEGMENTS.as_ptr() as u64
+}
+
 pub fn start() {
     set_stack(DOUBLE_FAULT_STACK, &raw const double_fault_stack_top as u64);
+    set_stack(PAGE_FAULT_STACK, &raw const page_fault_stack_top as u64);
     // There is no table of allowed ports: it would start behind the end of the segment.
     let size = size_of_val(&TASK_STATE) as u32;
     TASK_STATE[25].store(size << 16, Relaxed);
