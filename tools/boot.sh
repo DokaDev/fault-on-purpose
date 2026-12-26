@@ -1,20 +1,22 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Build the kernel, start it in QEMU with the loader of first-light, print the serial output:
-#   tools/boot.sh [kvm|tcg] [MiB]
+#   tools/boot.sh [kvm|tcg] [MiB] [feature of the kernel]
 # Runs on the host. Exit status 0 only if the kernel reported success.
 set -eu
-accel=${1:-kvm} memory=${2:-256}
+accel=${1:-kvm} memory=${2:-256} features=${3:-}
 case $accel in
     kvm) cpu=host limit=30 ;;
     tcg) cpu=max limit=120 ;;
-    *) echo "usage: tools/boot.sh [kvm|tcg] [MiB]" >&2; exit 2 ;;
+    *) echo "usage: tools/boot.sh [kvm|tcg] [MiB] [feature of the kernel]" >&2; exit 2 ;;
 esac
 root=$(cd "$(dirname "$0")/.." && pwd)
 loader=$root/build/first-light
 
 "$root/tools/parts.sh"
-"$root/dev" sh -c 'cd kernel && cargo build --release --target-dir /work/build/target-kernel'
+# shellcheck disable=SC2016
+"$root/dev" sh -c 'cd kernel &&
+    cargo build --release --features "$1" --target-dir /work/build/target-kernel' sh "$features"
 mkdir -p "$loader/build"
 cp "$root/build/target-kernel/x86_64-unknown-none/release/kernel" "$loader/build/kernel.elf"
 cd "$loader"

@@ -17,6 +17,9 @@ macro_rules! print {
 }
 
 macro_rules! println {
+    () => {
+        print!("\n")
+    };
     ($($text:tt)*) => {
         print!("{}\n", format_args!($($text)*))
     };

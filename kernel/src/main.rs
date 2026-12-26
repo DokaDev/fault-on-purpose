@@ -6,16 +6,33 @@
 #[macro_use]
 mod machine;
 mod boot_info;
+mod exceptions;
+mod segments;
 
+use core::arch::naked_asm;
+use core::hint::black_box;
 use core::panic::PanicInfo;
 
 use boot_info::BootInfo;
 
-/// The loader enters with the stack as after a call, so an ordinary function can be the entry.
+/// Leaves the stack of the loader, which has no guard page. BootInfo stays in `rdi`.
+#[unsafe(naked)]
 #[unsafe(no_mangle)]
 extern "C" fn _start(info: *const BootInfo) -> ! {
+    naked_asm!(
+        "lea rsp, [rip + main_stack_top]",
+        "xor ebp, ebp",
+        "call {main}",
+        "ud2",
+        main = sym main,
+    )
+}
+
+extern "C" fn main(info: *const BootInfo) -> ! {
     machine::Serial::start();
     println!("\nKERNEL_START");
+    segments::start();
+    exceptions::start();
     // SAFETY: the loader passes the mapped, aligned address of BootInfo.
     let info = unsafe { BootInfo::check(info) };
     println!(
@@ -28,7 +45,22 @@ extern "C" fn _start(info: *const BootInfo) -> ! {
             region.base, region.length, region.kind
         );
     }
+    if cfg!(feature = "unexpected-read") {
+        // SAFETY: not sound, and meant to be: nothing is mapped behind the image, and the report
+        // of the page fault is what this feature is for.
+        unsafe { ((info.kernel_virt_base + info.kernel_size) as *const u8).read_volatile() };
+    }
+    if cfg!(feature = "unexpected-overflow") {
+        overflow(0);
+    }
     machine::exit(machine::SUCCESS)
+}
+
+/// Calls itself until the main stack is full.
+#[inline(never)]
+#[allow(unconditional_recursion)]
+fn overflow(depth: u64) -> u64 {
+    black_box(overflow(black_box(depth) + 1)) + depth
 }
 
 #[panic_handler]
