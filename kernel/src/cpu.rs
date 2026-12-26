@@ -26,8 +26,8 @@ pub fn is_emulated() -> bool {
     machine().is_some_and(|name| name.map(u32::to_le_bytes).as_flattened() == b"TCGTCGTCGTCG")
 }
 
-/// `CPUID`: on every CPU with virtual machines the host has to answer it. Does nothing else that
-/// matters here; the manuals do not name it among what removes translations.
+/// `CPUID`: a virtual machine is always left for it, because the host answers it. It is not among
+/// what removes translations in docs/cpu-rules.md.
 pub fn leave_virtual_machine() {
     __cpuid(0);
 }
@@ -84,7 +84,7 @@ pub fn flush_page(address: u64) {
     unsafe { asm!("invlpg [{}]", in(reg) address, options(nostack, preserves_flags)) };
 }
 
-/// Removes all translations, the global ones too. Any change of `CR4.PGE` does that.
+/// Removes all translations, the global ones too.
 pub fn flush_everything() {
     set_global_pages(false);
     set_global_pages(true);
@@ -98,6 +98,7 @@ pub fn has_global_pages() -> bool {
     cr4 & GLOBAL_PAGES != 0
 }
 
+/// Any change of `CR4.PGE` removes all translations.
 fn set_global_pages(on: bool) {
     let mut cr4: u64;
     // SAFETY: only this bit changes. What it removes is read from the tables again.

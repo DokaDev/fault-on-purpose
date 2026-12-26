@@ -53,8 +53,8 @@ enum Change {
     /// A 2 MiB page becomes 4 KiB pages, and one of them read-only.
     SplitAndTakeWrite,
     /// The entry of the page directory becomes read-only. The page is global, and its own entry
-    /// stays writable. Not in the plan: the only row where `INVLPG` for one address or a write to
-    /// `CR3` is not what the library asks for.
+    /// stays writable. Not in the plan: the only row that depends on a flush of everything. After the
+    /// split an `INVLPG` for the same address follows, and that is enough for this one page.
     TakeWriteAbove,
 }
 

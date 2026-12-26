@@ -3,8 +3,8 @@
 //! upper level only, and a reserved bit.
 //!
 //! Each page has a page table of its own, so an entry of the page directory belongs to one of them
-//! alone. All entries that map a page allow writing and executing. Such a page is nowhere else in
-//! the own tables, and these are gone again after the accesses.
+//! alone. The entries of the first two pages allow writing and executing. Nothing else in the own
+//! tables allows both, and these pages are gone again after the accesses.
 
 use fault_on_purpose::{Level, PageSize, PhysAddr, Rights};
 
@@ -16,13 +16,17 @@ const PRESENT: u64 = 1 << 0;
 const LARGE_PAGE: u64 = 1 << 7;
 const NO_EXECUTE: u64 = 1 << 63;
 
+/// Far behind the addresses of old_entries.rs, so that the pages with a reserved bit have addresses
+/// that never lead anywhere.
+const START: u64 = EXPERIMENTS + (1 << 40);
+
 /// The entry of the page directory gets `R/W` = 0.
-pub const READ_ONLY: u64 = EXPERIMENTS;
+pub const READ_ONLY: u64 = START;
 /// The entry of the page directory gets to forbid executing.
-pub const NO_EXECUTE_ABOVE: u64 = EXPERIMENTS + LARGE;
+pub const NO_EXECUTE_ABOVE: u64 = START + LARGE;
 /// The first and the last bit that is reserved in the entry of a 2 MiB page on every CPU, and the
 /// address of a page whose entry has it set.
-const RESERVED: [(u32, u64); 2] = [(13, EXPERIMENTS + 3 * LARGE), (20, EXPERIMENTS + 4 * LARGE)];
+const RESERVED: [(u32, u64); 2] = [(13, START + 2 * LARGE), (20, START + 3 * LARGE)];
 
 pub struct UpperPages {
     /// Physical address of the one frame that all of them lead to.
@@ -69,8 +73,8 @@ impl UpperPages {
         }
     }
 
-    /// For each reserved bit an address at which nothing was accessed before. If the CPU ignored
-    /// the bit, it would lead to the frame.
+    /// For each reserved bit an address that never led anywhere, so the CPU can hold nothing about it.
+    /// If the CPU ignored the bit, it would lead to the frame.
     pub fn reserved(&self) -> [u64; 2] {
         RESERVED.map(|(_, page)| page + self.frame % LARGE)
     }
