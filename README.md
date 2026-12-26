@@ -3,7 +3,7 @@
 Research notes: the page tables of a kernel, and which wrong accesses they stop, x86_64.
 Every protection is tried by breaking it: the kernel makes the wrong access and looks at what the CPU does.
 
-2026-12-26: wrong accesses are tried with the page tables of the loader and with own ones. Old entries after a change are counted, and the memory of the loader is in use. Next: measurements.
+2026-12-26: all of the plan is tried and measured, on one CPU. What is left open stands below.
 
 ## Questions
 
@@ -55,8 +55,24 @@ With the tables of the loader, all of it: [loader-tables.md](docs/loader-tables.
 - 53 single mistakes were put into the kernel, 45 were noticed with KVM. One of the others is a real gap: no check sees that the CPU is not told before the memory of old page tables is used for something else. All eight: [own-tables.md](docs/own-tables.md#mistakes-put-in).
 - 54 single mistakes were put into the code for page tables, 53 were noticed. The one left: when a 2 MiB page is split, the new table is linked before it is filled. No test here can look at that moment.
 
+## Measurements
+
+On one AMD CPU with KVM, all of it: [measurements.md](docs/measurements.md).
+
+- The page tables take 60 KiB for 256 MiB of memory and 68 KiB for 2048 MiB. Nearly all of it is mapped with 2 MiB pages.
+- Changing one page takes 12 to 16 ns, and 38 to 43 ns together with telling the CPU.
+- Writing `CR3` takes about 42 ns. The larger part comes later: 5 to 7 ns for each page that is read again, if each read waits for the one before.
+- Changes of `CR0` and `CR4` leave the virtual machine, 7 to 9 µs each time. So removing all entries takes 29 µs here, and writing to read-only tables with `CR0.WP` off takes several hundred times as long as through a second address.
+
+## Open
+
+- What do the changes of `CR0` and `CR4` take without a virtual machine? Only then the two ways to write to read-only tables can be compared.
+- How can a check see that the CPU was not told before the memory of old page tables is used for something else?
+- One step over the guard page in hand-written code is not stopped. A larger gap only makes it less likely.
+- Everything was tried on one AMD CPU and in QEMU without KVM. Other CPUs may keep old entries for a shorter or longer time.
+
 ## To repeat
 
-Needs podman and make. `make check` runs the tests, `make boot` starts the kernel in QEMU, `tools/boot.sh tcg` does it without KVM.
+Needs podman and make. `make check` runs the tests, `make boot` starts the kernel in QEMU, `tools/boot.sh tcg` does it without KVM. `make measure` counts and measures.
 
 GPL-2.0-or-later.
