@@ -151,6 +151,8 @@ impl PageTables {
 
     /// Puts another frame at the same address, with the same rights. Returns the old frame, which
     /// must not be used for something else before the flush.
+    ///
+    /// The accessed and dirty bits stay too, so afterwards they may tell of the old frame.
     pub fn replace_frame(
         &mut self,
         virt: VirtAddr,
@@ -261,7 +263,8 @@ impl PageTables {
         }
     }
 
-    /// Writes the entry of a page if it is a new one.
+    /// Writes the entry of a page if it is a new one. If the CPU sets the accessed or dirty bit after
+    /// `old` was read, that is lost. Nothing here depends on these bits.
     fn change(&mut self, slot: Slot, old: Entry, new: Entry, virt: VirtAddr) -> Flush {
         if new == old {
             return Flush::Nothing;
