@@ -91,8 +91,8 @@ Still going through:
 - upper: the entry of the page allows everything, only the entry one level above does not. before: the same access while the upper entry still allows it. unmapped: after the page was taken away.
 - reserved bit: an entry of a 2 MiB page with bit 13 or 20 set.
 
-Without KVM (TCG) the two differences of loader-tables.md are there again, and one more: for a reserved bit the error code is RSVD without P. The manuals say that P is always set with it.
+Without KVM (TCG) the two differences of loader-tables.md are there again, and one more: for a reserved bit the error code is RSVD without P. The manuals say that P is set with it. Intel names older processors that left it out.
 
 ## Mistakes put in
 
-28 mistakes were put into the kernel one at a time, 25 were noticed with KVM. The other three were forgotten flushes: of one page, of everything, and before the frames of tables are given back. The first two were noticed without KVM. Between a change and the next access this kernel writes to the serial port, and that takes long enough for an old entry to disappear. That is a guess. Old entries are tried separately.
+28 mistakes were put into the kernel one at a time, 25 were noticed with KVM. The other three were forgotten flushes: of one page, of everything, and before the frames of tables are given back. The first two were noticed without KVM. Between a change and the next access this kernel writes to the serial port. For that the virtual machine is left, and here that alone removes all old entries: [old-entries.md](old-entries.md).
