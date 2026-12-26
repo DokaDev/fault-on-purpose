@@ -4,6 +4,7 @@
 //! whatever the current stack is.
 
 use core::arch::asm;
+use core::ops::Range;
 use core::sync::atomic::{AtomicU32, AtomicU64, Ordering::Relaxed};
 
 pub const CODE: u16 = 0x08;
@@ -30,6 +31,8 @@ unsafe extern "C" {
     /// Set by link.ld, as the names below. Only the addresses mean something.
     static double_fault_stack_top: u8;
     static main_stack_bottom: u8;
+    static small_stack_bottom: u8;
+    static small_stack_top: u8;
 }
 
 /// The operand of `lgdt` and `lidt`.
@@ -49,9 +52,14 @@ impl Table {
 }
 
 /// The page below the main stack. It is not mapped.
-pub fn main_stack_guard() -> core::ops::Range<u64> {
+pub fn main_stack_guard() -> Range<u64> {
     let bottom = &raw const main_stack_bottom as u64;
     bottom - 4096..bottom
+}
+
+/// A stack that is only there to run over its end. The page below it is not mapped.
+pub fn small_stack() -> Range<u64> {
+    &raw const small_stack_bottom as u64..&raw const small_stack_top as u64
 }
 
 pub fn start() {

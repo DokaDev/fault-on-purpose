@@ -9,6 +9,7 @@ PHDRS
     text PT_LOAD FLAGS(5);
     rodata PT_LOAD FLAGS(4);
     data PT_LOAD FLAGS(6);
+    small_stack PT_LOAD FLAGS(6);
     double_fault_stack PT_LOAD FLAGS(6);
     main_stack PT_LOAD FLAGS(6);
 }
@@ -23,6 +24,8 @@ SECTIONS
     .data : { *(.data .data.*) *(.got .got.*) } :data
     .bss : { *(.bss .bss.*) } :data
 
+    . = ALIGN(4096) + 4096;
+    .small_stack (NOLOAD) : { small_stack_bottom = .; . += 8K; small_stack_top = .; } :small_stack
     . = ALIGN(4096) + 4096;
     .double_fault_stack (NOLOAD) : { . += 16K; double_fault_stack_top = .; } :double_fault_stack
     . = ALIGN(4096) + 4096;

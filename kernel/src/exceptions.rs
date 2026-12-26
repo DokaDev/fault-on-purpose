@@ -5,12 +5,15 @@ use core::arch::global_asm;
 use core::fmt;
 use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
+use crate::attempt;
 use crate::machine;
 use crate::segments::{self, Table};
 
 const COUNT: usize = 32;
+pub const NMI: u64 = 2;
 const DOUBLE_FAULT: usize = 8;
 const PAGE_FAULT: u64 = 14;
+pub const MACHINE_CHECK: u64 = 18;
 
 /// Two words for each exception. There are no gates for interrupts: they stay off.
 static GATES: [AtomicU64; COUNT * 2] = [const { AtomicU64::new(0) }; COUNT * 2];
@@ -41,6 +44,21 @@ const REGISTERS: [&str; 15] = [
     "r15", "r14", "r13", "r12", "r11", "r10", "r9", "r8", "rdi", "rsi", "rbp", "rbx", "rdx", "rcx",
     "rax",
 ];
+
+/// What an attempt keeps of an exception.
+pub struct Fault {
+    pub vector: u64,
+    /// 0 for the exceptions without one.
+    pub error_code: u64,
+    /// `None` if the exception did not write to it.
+    pub cr2: Option<u64>,
+    /// Undefined for a double fault.
+    pub rip: u64,
+}
+
+pub fn name(vector: u64) -> &'static str {
+    NAMES[vector as usize]
+}
 
 /// What lies on the stack when `exception` is called, the same for all 32.
 #[repr(C)]
@@ -94,7 +112,7 @@ exception_entries:
     mov rsi, cr2
     cld
     call {exception}
-    ud2
+    jmp attempt_stopped
     .popsection
     "#,
     // 8, 10 to 14, 17, 21, 29, 30.
@@ -135,12 +153,22 @@ fn set_gate(vector: usize, stack: u8) {
     GATES[vector * 2 + 1].store(entry >> 32, Relaxed);
 }
 
-/// Called by the entries. Nobody expects an exception, so this ends the machine.
-extern "C" fn exception(frame: &Frame, cr2: u64) -> ! {
+/// Called by the entries. Returns the stack pointer an attempt goes on with. If there is none,
+/// nobody expects the exception, and this ends the machine.
+extern "C" fn exception(frame: &Frame, cr2: u64) -> u64 {
+    let fault = Fault {
+        vector: frame.vector,
+        error_code: frame.error_code,
+        cr2: Some(cr2),
+        rip: frame.rip,
+    };
+    if let Some(stack) = attempt::note(&fault) {
+        return stack;
+    }
     println!(
         "\nEXCEPTION vector={} name={} error={:#x} bits={} cr2={cr2:#x} rip={:#x} rsp={:#x}",
         frame.vector,
-        NAMES[frame.vector as usize],
+        name(frame.vector),
         frame.error_code,
         ErrorBits(frame.vector, frame.error_code),
         frame.rip,

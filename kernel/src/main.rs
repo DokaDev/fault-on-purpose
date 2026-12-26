@@ -5,7 +5,9 @@
 
 #[macro_use]
 mod machine;
+mod attempt;
 mod boot_info;
+mod check;
 mod exceptions;
 mod segments;
 
@@ -45,6 +47,7 @@ extern "C" fn main(info: *const BootInfo) -> ! {
             region.base, region.length, region.kind
         );
     }
+    check::run();
     if cfg!(feature = "unexpected-read") {
         // SAFETY: not sound, and meant to be: nothing is mapped behind the image, and the report
         // of the page fault is what this feature is for.
