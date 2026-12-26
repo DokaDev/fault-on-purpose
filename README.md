@@ -29,7 +29,7 @@ What is to be tried and how: [plan.md](docs/plan.md).
 ## From reading
 
 - A stack that runs into a guard page does not end in a page fault. The CPU cannot push the page fault onto the same stack, and makes a double fault of it. The handler of that needs a stack of its own.
-- After a change of an entry the CPU may use the old one or the new one until it is told. Only two cases need nothing: a page that was not mapped before, and rights that were added.
+- After a change of an entry the CPU may use the old one or the new one until it is told. A page that was not mapped before needs nothing. Added rights need nothing either, but one access may still fault.
 - Linux, FreeBSD and ToaruOS have a guard page below kernel stacks. In Redox, SerenityOS and xv6 none was found.
 - Linux protects its code at the second address too. In ToaruOS code can be written at both.
 
