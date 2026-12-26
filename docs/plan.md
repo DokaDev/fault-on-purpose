@@ -20,7 +20,7 @@ Each one is made twice: with the tables of the loader, then with the tables the 
 | the same read with `RBP` as base | stack fault, error code 0 |
 | run the stack over its end, only the double fault has a stack of its own | double fault, `CR2` holds the address on the guard page |
 | the same, the page fault has a stack of its own too | page fault on the guard page |
-| a stack frame larger than the guard page | not stopped: it lands behind the guard page |
+| a stack frame larger than the guard page | not stopped: it lands behind the guard page. A function made by the compiler is stopped: it touches every page of a large frame on the way |
 | write to a page table, the interrupt table and the segment table through the direct map | page fault if they are read-only there |
 | write with `R/W` = 0 only in an upper level, execute with no execute only in an upper level | page fault |
 | write to a read-only page with `CR0.WP` off | goes through |

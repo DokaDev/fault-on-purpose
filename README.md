@@ -3,7 +3,7 @@
 Research notes: the page tables of a kernel, and which wrong accesses they stop, x86_64.
 Every protection is tried by breaking it: the kernel makes the wrong access and looks at what the CPU does.
 
-2026-12-26: started. Nothing built yet.
+2026-12-26: the page tables of the loader are tried, 31 accesses. The code for own tables is written and tested, the kernel does not use it yet.
 
 ## Questions
 
@@ -25,5 +25,32 @@ From the notes of first-light:
 - The memory of the loader (stack, page tables, segment table) can only be used once the kernel has its own.
 
 What is to be tried and how: [plan.md](docs/plan.md).
+
+## From reading
+
+- A stack that runs into a guard page does not end in a page fault. The CPU cannot push the page fault onto the same stack, and makes a double fault of it. The handler of that needs a stack of its own.
+- After a change of an entry the CPU may use the old one or the new one until it is told. Only two cases need nothing: a page that was not mapped before, and rights that were added.
+- Linux, FreeBSD and ToaruOS have a guard page below kernel stacks. In Redox, SerenityOS and xv6 none was found.
+- Linux protects its code at the second address too. In ToaruOS code can be written at both.
+
+Sources: [cpu-rules.md](docs/cpu-rules.md), [existing-kernels.md](docs/existing-kernels.md).
+
+## From trying
+
+With the tables of the loader, all of it: [loader-tables.md](docs/loader-tables.md).
+
+- Stopped: null pointers, writing to code and constants at their own address, executing data and stacks, reading behind the image and in gaps.
+- Not stopped: writing to code, constants, page tables, the interrupt table and the segment table through the direct map. One wrong pointer there can change what the kernel is or what it may do.
+- Not stopped: running over the end of a stack that lies in the direct map. The stack the loader hands over is one of those.
+- Address 0 is not mapped, but a page with code of the loader is still there in the lower half. It can be read and executed.
+- A page left out between two segments of the kernel image is a guard page without any change of the tables: the loader does not map gaps.
+- A stack frame larger than the guard page jumps over it and goes unnoticed. In a compiled function it is noticed, because the compiler touches every page on the way.
+- After a double fault the kernel can go on, if it does not use the saved instruction pointer. The manuals do not promise that. Tried on one AMD CPU and in QEMU without KVM.
+- QEMU without KVM is not the same as a CPU: for one address it raises another exception, and for a bad jump it saves another instruction pointer.
+- 54 single mistakes were put into the code for page tables, 53 were noticed. The one left: when a 2 MiB page is split, the new table is linked before it is filled. No test here can look at that moment.
+
+## To repeat
+
+Needs podman and make. `make check` runs the tests, `make boot` starts the kernel in QEMU, `tools/boot.sh tcg` does it without KVM.
 
 GPL-2.0-or-later.

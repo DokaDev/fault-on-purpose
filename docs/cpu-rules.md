@@ -95,7 +95,8 @@ Sources: Intel §4.5.1, §4.5.2, §7.15 "Event 12"; AMD §8.2.13, §8.2.14 (Tabl
 - Conclusion: CR2 is not written, as this is no page fault.
 - Conclusion: if RSP itself is non-canonical, the frame cannot be pushed, so without an IST entry this ends in a double fault.
 - Intel LAM and AMD Upper Address Ignore relax the check when enabled (Intel §4.4, AMD §5.10).
-- Not checked: which RIP AMD saves for a bad jump.
+- AMD does not say which RIP is saved for a bad jump. Seen with KVM on an AMD CPU: that of the jump. QEMU without KVM saves the address jumped to.
+- QEMU without KVM raises #GP also for an operand based on RBP.
 
 ## Old entries
 
@@ -148,7 +149,7 @@ Global: G=1 in a leaf entry, with CR4.PGE=1.
 
 - In 64-bit mode the CPU aligns RSP to 16 and pushes SS, RSP, RFLAGS, CS, RIP and, for some vectors, an error code. Intel §7.14.2; AMD §8.9.3.
 - A page fault while delivering a page fault gives a double fault (#DF): error code 0, saved CS:RIP undefined, no restart. A further fault while delivering #DF shuts the processor down. Intel §7.15 "Event 8", Tables 7-4, 7-5; AMD §8.2.9, Table 8-3.
-- Intel: CR2 is updated even when the page fault turns into a double fault (§7.15 "Event 14", footnote). AMD: no statement found.
+- Intel: CR2 is updated even when the page fault turns into a double fault (§7.15 "Event 14", footnote). AMD: no statement found. Seen with KVM on an AMD CPU: it is updated there too.
 - Interrupt stack table: seven stack pointers in the TSS. A gate with a non-zero 3-bit index loads that pointer unconditionally. Intel §7.14.5; AMD §8.9.4.
 - AMD §8.9.4: a second exception on the same IST entry overwrites the first frame.
 - Conclusion: stack overflow into a guard page arrives as #DF if only #DF has an IST entry, and as #PF with an error code if #PF has one. With #PF on an IST entry, a page fault inside its handler destroys the outer frame.
