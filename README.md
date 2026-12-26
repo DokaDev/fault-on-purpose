@@ -3,7 +3,7 @@
 Research notes: the page tables of a kernel, and which wrong accesses they stop, x86_64.
 Every protection is tried by breaking it: the kernel makes the wrong access and looks at what the CPU does.
 
-2026-12-26: the page tables of the loader are tried, 31 accesses. The code for own tables is written and tested, the kernel does not use it yet.
+2026-12-26: wrong accesses are tried with the page tables of the loader and with own ones. Next: what the CPU still knows after a change, and the memory of the loader.
 
 ## Questions
 
@@ -47,6 +47,8 @@ With the tables of the loader, all of it: [loader-tables.md](docs/loader-tables.
 - A stack frame larger than the guard page jumps over it and goes unnoticed. In a compiled function it is noticed, because the compiler touches every page on the way.
 - After a double fault the kernel can go on, if it does not use the saved instruction pointer. The manuals do not promise that. Tried on one AMD CPU and in QEMU without KVM.
 - QEMU without KVM is not the same as a CPU: for one address it raises another exception, and for a bad jump it saves another instruction pointer.
+- 10 of the 31 accesses went through with the tables of the loader. With own tables 7 of these are stopped. Left are the step over the guard page, the stack in the direct map, and writing with `CR0.WP` off. Side by side: [own-tables.md](docs/own-tables.md).
+- A read-only segment table is possible, but loading the task register writes to it. That needs a second, writable address.
 - 54 single mistakes were put into the code for page tables, 53 were noticed. The one left: when a 2 MiB page is split, the new table is linked before it is filled. No test here can look at that moment.
 
 ## To repeat

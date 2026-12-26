@@ -97,6 +97,7 @@ Sources: Intel §4.5.1, §4.5.2, §7.15 "Event 12"; AMD §8.2.13, §8.2.14 (Tabl
 - Intel LAM and AMD Upper Address Ignore relax the check when enabled (Intel §4.4, AMD §5.10).
 - AMD does not say which RIP is saved for a bad jump. Seen with KVM on an AMD CPU: that of the jump. QEMU without KVM saves the address jumped to.
 - QEMU without KVM raises #GP also for an operand based on RBP.
+- QEMU without KVM reports a reserved bit without P in the error code.
 
 ## Old entries
 
