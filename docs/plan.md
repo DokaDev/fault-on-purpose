@@ -43,7 +43,7 @@ The rules behind the tables: [cpu-rules.md](cpu-rules.md). What other kernels do
 
 ## Coming back
 
-The kernel has to go on after each fault. Before the access it notes which exception it expects, the stack pointer and the place to go on. The handler compares, notes what really came, and goes to that place with that stack pointer. It does not use the saved instruction pointer, which is undefined after a double fault. An exception nobody expects ends the machine with an error.
+The kernel has to go on after each fault. Before the access it notes the stack pointer and that an exception may come. The handler notes what came and goes on at a fixed place with that stack pointer; the comparison with what was expected happens there. An NMI or a machine check is never taken for a result. It does not use the saved instruction pointer, which is undefined after a double fault. An exception while no access is running ends the machine with an error.
 
 A stack that ran over cannot take the exception, so the CPU has to switch to another one (interrupt stack table). For the double fault always; for the page fault only in one of the two tries, because a page fault inside its own handler would write over the first frame. The manuals do not promise that a program can go on after a double fault. Whether it works here is part of what is tried.
 
