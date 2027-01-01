@@ -1,6 +1,6 @@
 # Wrong accesses with the page tables of the loader
 
-Output of `tools/boot.sh kvm 256` at commit 20ab2b9 on 2026-12-26, in short form. The machine is a virtual one with an AMD CPU, on a host that is virtual itself. "Promised" is what [boot-info.md](https://github.com/DokaDev/first-light/blob/main/docs/boot-info.md) of first-light says or what follows from it.
+Output of `tools/boot.sh kvm 256` at commit 20ab2b9 on 2026-12-26, in short form. The machine is a virtual one with an AMD CPU, on a host that is virtual itself. "Promised" is what [boot-info.md](https://github.com/DokaDev/uefi-elf-loader/blob/main/docs/boot-info.md) of uefi-elf-loader says or what follows from it.
 
 Exceptions: PF page fault, GP general protection, SS stack fault, DF double fault. After the colon the bits of the error code: P present, W write, I instruction fetch, 0 none.
 

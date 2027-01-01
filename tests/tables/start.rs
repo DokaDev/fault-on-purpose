@@ -3,7 +3,7 @@
 
 use std::mem;
 
-use fault_on_purpose::{Error, PageSize, PageTables, Rights, VirtAddr};
+use page_table_protection::{Error, PageSize, PageTables, Rights, VirtAddr};
 
 use crate::machine::{LEVELS, Machine, virt};
 use crate::memory::Pool;

@@ -9,7 +9,7 @@
 
 use std::collections::BTreeMap;
 
-use fault_on_purpose::Flush;
+use page_table_protection::Flush;
 
 use crate::memory::Memory;
 use crate::slow_walk::{Found, Way, entry_address, span};

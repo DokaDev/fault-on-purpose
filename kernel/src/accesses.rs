@@ -37,7 +37,7 @@ struct Access {
     /// Where the access goes. For a stack that runs over, the first word below it.
     address: u64,
     what: What,
-    /// With the tables of the loader. From docs/boot-info.md of first-light, and `Open` where that
+    /// With the tables of the loader. From docs/boot-info.md of uefi-elf-loader, and `Open` where that
     /// says nothing.
     loader: Expected,
     /// With the kernel's own tables. From docs/plan.md, docs/cpu-rules.md and the layout in

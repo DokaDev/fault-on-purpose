@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! Free memory, handed out by the buddy system of which-page-next.
+//! Free memory, handed out by the buddy system of page-allocators.
 
 use core::slice;
 
-use which_page_next::buddy::Buddy;
-use which_page_next::memory_map::MemoryMap;
-use which_page_next::{DirectMap, PAGE_SIZE, PageAllocator, PageRange};
+use page_allocators::buddy::Buddy;
+use page_allocators::memory_map::MemoryMap;
+use page_allocators::{DirectMap, PAGE_SIZE, PageAllocator, PageRange};
 
 use crate::boot_info::{BootInfo, LOADER, USABLE};
 

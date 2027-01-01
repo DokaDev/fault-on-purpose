@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! Started by the loader of first-light. Makes wrong accesses one at a time and prints what the CPU
+//! Started by the loader of uefi-elf-loader. Makes wrong accesses one at a time and prints what the CPU
 //! did with each, first with the page tables of the loader, then with its own. Then leaves QEMU.
 #![no_std]
 #![no_main]

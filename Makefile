@@ -16,7 +16,7 @@ check:
 test:
 	./dev cargo test
 
-# In QEMU with the loader of first-light. Needs /dev/kvm.
+# In QEMU with the loader of uefi-elf-loader. Needs /dev/kvm.
 boot:
 	tools/boot.sh kvm 256
 

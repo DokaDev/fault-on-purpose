@@ -19,7 +19,7 @@
 //! without a virtual machine. A write to `CR4` leaves the virtual machine too. Where an exit alone
 //! removes everything, the rows that change `CR4.PGE` do not show that this is what removed it.
 
-use fault_on_purpose::{Flush, Level, PageSize, PhysAddr, Rights, Walk};
+use page_table_protection::{Flush, Level, PageSize, PhysAddr, Rights, Walk};
 
 use crate::accesses::{read, write};
 use crate::attempt::{Code, Outcome, attempt};

@@ -23,7 +23,7 @@
 
 use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
-use fault_on_purpose::DirectMap;
+use page_table_protection::DirectMap;
 
 use crate::boot_info::BootInfo;
 use crate::cpu;

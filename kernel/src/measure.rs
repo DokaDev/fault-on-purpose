@@ -28,7 +28,7 @@ use core::iter::successors;
 use core::ops::Range;
 use core::slice;
 
-use fault_on_purpose::{Flush, PageSize, PhysAddr, Rights};
+use page_table_protection::{Flush, PageSize, PhysAddr, Rights};
 
 use crate::boot_info::BootInfo;
 use crate::cpu;

@@ -53,7 +53,7 @@ pub struct Rights {
 /// Dropping it without a word is a warning, also behind an `unwrap`:
 /// ```
 /// #![deny(unused_must_use)]
-/// # use fault_on_purpose::{PageSize, PageTables, VirtAddr};
+/// # use page_table_protection::{PageSize, PageTables, VirtAddr};
 /// fn unmap(tables: &mut PageTables, page: VirtAddr) {
 ///     let (_frame, flush) = tables.unmap(page, PageSize::Small).unwrap();
 ///     flush.leave_old_translations();
@@ -61,7 +61,7 @@ pub struct Rights {
 /// ```
 /// ```compile_fail
 /// #![deny(unused_must_use)]
-/// # use fault_on_purpose::{PageSize, PageTables, VirtAddr};
+/// # use page_table_protection::{PageSize, PageTables, VirtAddr};
 /// fn unmap(tables: &mut PageTables, page: VirtAddr) {
 ///     tables.unmap(page, PageSize::Small).unwrap();
 /// }

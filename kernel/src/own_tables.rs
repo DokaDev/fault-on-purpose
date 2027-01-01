@@ -22,7 +22,7 @@
 
 use core::ops::Range;
 
-use fault_on_purpose::{
+use page_table_protection::{
     DirectMap, Flush, Frames, Level, PageSize, PageTables, PhysAddr, Rights, VirtAddr,
 };
 

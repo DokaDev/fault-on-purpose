@@ -2,7 +2,7 @@
 //! Does the CPU of cpu.rs notice a flush that is missing or too small? The random sequences only
 //! show something if it does.
 
-use fault_on_purpose::{Flush, Level, PageSize, Rights};
+use page_table_protection::{Flush, Level, PageSize, Rights};
 
 use crate::machine::{Machine, virt};
 use crate::model::Request;

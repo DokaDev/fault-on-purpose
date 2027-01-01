@@ -3,5 +3,5 @@
 version = 4
 
 [[package]]
-name = "fault-on-purpose"
+name = "page-table-protection"
 version = "0.1.0"

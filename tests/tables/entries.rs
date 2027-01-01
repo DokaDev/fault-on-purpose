@@ -2,7 +2,7 @@
 //! Single bits of entries, written raw: both walks agree about each of them, and a change of a page
 //! leaves the others alone.
 
-use fault_on_purpose::{Error, Flush, Level, PageSize, PhysAddr, Rights, Walk};
+use page_table_protection::{Error, Flush, Level, PageSize, PhysAddr, Rights, Walk};
 
 use crate::machine::{LEVELS, Machine, agree, virt};
 use crate::model::Request;

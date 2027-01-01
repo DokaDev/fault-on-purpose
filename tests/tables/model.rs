@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use fault_on_purpose::{Error, Flush, Level, PageSize, PhysAddr, Rights, VirtAddr};
+use page_table_protection::{Error, Flush, Level, PageSize, PhysAddr, Rights, VirtAddr};
 
 use crate::slow_walk::{Found, span};
 

@@ -2,11 +2,11 @@
 //! Physical and virtual addresses are different types, so mixing them up does not compile:
 //!
 //! ```
-//! use fault_on_purpose::{DirectMap, PhysAddr};
+//! use page_table_protection::{DirectMap, PhysAddr};
 //! DirectMap { offset: 0 }.pointer(PhysAddr::new(0x1000));
 //! ```
 //! ```compile_fail
-//! use fault_on_purpose::{DirectMap, VirtAddr};
+//! use page_table_protection::{DirectMap, VirtAddr};
 //! DirectMap { offset: 0 }.pointer(VirtAddr::new(0x1000).unwrap());
 //! ```
 

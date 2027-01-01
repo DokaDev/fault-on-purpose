@@ -19,5 +19,5 @@ fetch() {
     mv "$clone.new" "$clone"
 }
 
-fetch first-light f15cbd218865d157139d378200f7f2d56c23647e
-fetch which-page-next a3fc14db98497e92d4a0f77c7683c04bd36bcf29
+fetch uefi-elf-loader 4ab9699d8d7c497251a4531d7e347cefcc15d7aa
+fetch page-allocators 0355aa9da272bfac9362404f61c5b70270dda0e4

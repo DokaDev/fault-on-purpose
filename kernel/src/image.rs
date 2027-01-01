@@ -4,7 +4,7 @@
 
 use core::ops::Range;
 
-use fault_on_purpose::Rights;
+use page_table_protection::Rights;
 
 pub struct Segment {
     pub name: &'static str,

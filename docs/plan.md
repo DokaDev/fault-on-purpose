@@ -2,8 +2,8 @@
 
 ## Parts used
 
-- The loader and the machine of [first-light](https://github.com/DokaDev/first-light), at a fixed commit.
-- An allocator of [which-page-next](https://github.com/DokaDev/which-page-next), at a fixed commit, for the memory of the page tables.
+- The loader and the machine of [uefi-elf-loader](https://github.com/DokaDev/uefi-elf-loader), at a fixed commit.
+- An allocator of [page-allocators](https://github.com/DokaDev/page-allocators), at a fixed commit, for the memory of the page tables.
 
 ## Wrong accesses
 

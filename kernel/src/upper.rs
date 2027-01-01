@@ -6,7 +6,7 @@
 //! alone. The entries of the first two pages allow writing and executing. Nothing else in the own
 //! tables allows both, and these pages are gone again after the accesses.
 
-use fault_on_purpose::{Level, PageSize, PhysAddr, Rights};
+use page_table_protection::{Level, PageSize, PhysAddr, Rights};
 
 use crate::own_tables::{EXPERIMENTS, OwnTables, carry_out, virt};
 

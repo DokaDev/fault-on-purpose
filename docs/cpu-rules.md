@@ -31,7 +31,7 @@ An entry with P=0 is not checked; its other bits are free. A reserved bit set in
 Sources: Intel §5.5.4, Tables 5-15, 5-17 to 5-20; §6.13.3. AMD §5.3.3, §5.3.4, §5.4.1.
 
 - "Free": Intel says ignored, AMD says available to software. Intel reads bit 11 only in HLAT paging, AMD only in GAAT paging.
-- AMD bit 8 of a PML4E: from the field labels of Figures 5-20 and 5-27. It was also seen: on an AMD CPU with KVM the first access through such an entry faults with the reserved bit, without KVM it does not ([test-environment.md](https://github.com/DokaDev/first-light/blob/main/docs/test-environment.md) of first-light).
+- AMD bit 8 of a PML4E: from the field labels of Figures 5-20 and 5-27. It was also seen: on an AMD CPU with KVM the first access through such an entry faults with the reserved bit, without KVM it does not ([test-environment.md](https://github.com/DokaDev/uefi-elf-loader/blob/main/docs/test-environment.md) of uefi-elf-loader).
 - Protection keys: AMD applies them to user pages only (CR4.PKE); Intel also to supervisor pages (CR4.PKS). AMD §5.6.7, Intel §5.6.2.
 - Conclusion: when a 2 MiB page is split, PDE bit 12 (PAT) has to move to PTE bit 7. PDE bit 7 (PS) copied into a PTE sets PAT.
 - Conclusion: reserved on both vendors, whatever M is: PML4E bit 7, bits 20:13 of a 2 MiB PDE, bit 63 with NXE=0. Bit 51 works only if M < 52.

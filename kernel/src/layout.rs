@@ -5,7 +5,7 @@
 
 use core::ops::Range;
 
-use fault_on_purpose::{DirectMap, PageSize, PhysAddr, Rights, Walk, walk};
+use page_table_protection::{DirectMap, PageSize, PhysAddr, Rights, Walk, walk};
 
 use crate::boot_info::{BootInfo, KERNEL};
 use crate::cpu;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Long random sequences of requests. After each one all places of interest are compared.
 
-use fault_on_purpose::{PageSize, Rights};
+use page_table_protection::{PageSize, Rights};
 
 use crate::machine::{LEVELS, Machine};
 use crate::model::Request;
@@ -46,7 +46,7 @@ fn probes() -> Vec<u64> {
             probes.extend(start.checked_add(SMALL));
         }
     }
-    probes.retain(|address| fault_on_purpose::VirtAddr::new(*address).is_some());
+    probes.retain(|address| page_table_protection::VirtAddr::new(*address).is_some());
     probes.sort_unstable();
     probes.dedup();
     probes

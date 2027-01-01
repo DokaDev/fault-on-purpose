@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! The tables of the library with everything they are compared with.
 
-use fault_on_purpose::{DetachedTables, Error, Flush, Level, PageSize, PageTables, VirtAddr, Walk};
+use page_table_protection::{
+    DetachedTables, Error, Flush, Level, PageSize, PageTables, VirtAddr, Walk,
+};
 
 use crate::cpu::Cpu;
 use crate::memory::Pool;
@@ -84,7 +86,7 @@ impl Machine {
         let mut detached = None;
         match request {
             Request::Map(address, phys, size, rights) => {
-                let phys = fault_on_purpose::PhysAddr::new(phys);
+                let phys = page_table_protection::PhysAddr::new(phys);
                 tables.map(pool, virt(address), phys, size, rights)?;
             }
             Request::Unmap(address, size) => {
@@ -95,7 +97,7 @@ impl Machine {
                 answer.flush = tables.set_rights(virt(address), size, rights)?;
             }
             Request::ReplaceFrame(address, size, phys) => {
-                let phys = fault_on_purpose::PhysAddr::new(phys);
+                let phys = page_table_protection::PhysAddr::new(phys);
                 let (frame, flush) = tables.replace_frame(virt(address), size, phys)?;
                 (answer.frame, answer.flush) = (Some(frame), flush);
             }

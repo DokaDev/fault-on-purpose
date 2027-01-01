@@ -4,7 +4,7 @@
 use std::alloc::{Layout, alloc, dealloc, handle_alloc_error};
 use std::collections::BTreeSet;
 
-use fault_on_purpose::{DirectMap, Frames, PhysAddr};
+use page_table_protection::{DirectMap, Frames, PhysAddr};
 
 use crate::rng::Rng;
 
